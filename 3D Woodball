@@ -1,0 +1,3426 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D Woodball — 專業木球 3D 揮桿分析系統</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg-base: #0b0f19;
+      --bg-card: #111827;
+      --bg-card-2: #182234;
+      --bg-input: #0a0e17;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-hi: rgba(148, 163, 184, 0.34);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --text-muted: #94a3b8;
+      --cyan: #00e5ff;
+      --orange: #ff6b00;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --purple: #a78bfa;
+      --red: #ef4444;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang HK", "Noto Sans TC", sans-serif;
+      background: radial-gradient(circle at 80% 0%, #13203d 0%, var(--bg-base) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+      line-height: 1.45;
+    }
+
+    /* ==================== HEADER ==================== */
+    header {
+      position: sticky; top: 0; z-index: 60;
+      background: rgba(11, 15, 25, 0.94);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-logo {
+      width: 34px; height: 34px; border-radius: 9px;
+      background: linear-gradient(135deg, var(--cyan), #2563eb);
+      color: #031020; font-weight: 900; font-size: 17px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 18px rgba(0, 229, 255, 0.35);
+    }
+    .brand h1 { font-size: 15px; font-weight: 800; letter-spacing: 0.4px; }
+    .brand h1 span { color: var(--cyan); }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+
+    .stepper {
+      display: flex; gap: 4px; background: var(--bg-input);
+      padding: 4px; border-radius: 10px; border: 1px solid var(--border);
+      overflow-x: auto; max-width: 100%;
+    }
+    .step-btn {
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 700;
+      cursor: pointer; white-space: nowrap; transition: all 0.15s;
+    }
+    .step-btn:hover:not(:disabled) { color: var(--text); background: rgba(255,255,255,0.05); }
+    .step-btn.active {
+      background: rgba(0, 229, 255, 0.16); color: var(--cyan);
+      border-color: rgba(0, 229, 255, 0.5);
+    }
+    .step-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .header-actions { display: flex; gap: 6px; align-items: center; }
+
+    main { max-width: 1560px; margin: 0 auto; padding: 14px; }
+    .step-view { display: none; }
+    .step-view.active { display: block; }
+
+    /* ==================== COMMON UI ==================== */
+    .panel {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    }
+    .subcard {
+      background: var(--bg-card-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 11px;
+    }
+    .section-title {
+      font-size: 13px; font-weight: 800; margin-bottom: 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .section-title small { font-size: 11px; font-weight: 600; color: var(--muted); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      padding: 8px 12px; border-radius: 9px; font-size: 12px; font-weight: 700;
+      border: 1px solid var(--border-hi); background: var(--bg-card-2); color: var(--text);
+      cursor: pointer; transition: all 0.15s; user-select: none; white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: #22304a; border-color: rgba(148,163,184,0.55); }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--cyan), #2563eb);
+      border-color: rgba(0,229,255,0.6); color: #031020;
+    }
+    .btn-emerald {
+      background: linear-gradient(135deg, var(--emerald), #059669);
+      border-color: rgba(16,185,129,0.55); color: #021a11;
+    }
+    .btn-amber {
+      background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.55); color: #fcd34d;
+    }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.48); color: #fca5a5;
+    }
+    .btn-sm { padding: 6px 9px; font-size: 11px; border-radius: 7px; }
+    .btn-pill {
+      padding: 7px 9px; border-radius: 8px; font-size: 11px; font-weight: 700;
+      border: 1px solid var(--border); background: var(--bg-input); color: var(--muted);
+      cursor: pointer; transition: all 0.15s; text-align: center;
+    }
+    .btn-pill.active {
+      background: rgba(0, 229, 255, 0.16); border-color: var(--cyan); color: var(--cyan);
+    }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .flex-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .flex-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+
+    label.field-label { display: block; font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
+    input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+    input[type="color"] {
+      width: 30px; height: 24px; border: 1px solid var(--border-hi);
+      border-radius: 6px; background: transparent; cursor: pointer; padding: 1px;
+    }
+    select {
+      background: var(--bg-input); color: var(--text);
+      border: 1px solid var(--border-hi); border-radius: 7px;
+      padding: 5px 8px; font-size: 11px; font-weight: 700;
+    }
+    .chk-row {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 600; cursor: pointer; user-select: none;
+    }
+    .chk-row input { accent-color: var(--cyan); width: 15px; height: 15px; }
+
+    /* ==================== STEP 1 ==================== */
+    .s1-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 980px) { .s1-grid { grid-template-columns: 430px 1fr; } }
+
+    .upload-zone {
+      border: 2px dashed var(--border-hi); border-radius: 12px;
+      padding: 22px 14px; text-align: center; background: var(--bg-input);
+      cursor: pointer; transition: border-color 0.2s, background 0.2s;
+    }
+    .upload-zone:hover, .upload-zone.dragover {
+      border-color: var(--cyan); background: rgba(0,229,255,0.08);
+    }
+    .s1-preview-box {
+      position: relative; width: 100%; height: 440px;
+      background: #04070d; border-radius: 10px; border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    @media (max-width: 640px) { .s1-preview-box { height: 320px; } }
+    #s1-preview-canvas { display: none; max-width: 100%; max-height: 100%; }
+
+    .roi-sliders {
+      display: none; grid-template-columns: repeat(2, 1fr); gap: 8px;
+      margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border);
+    }
+    .roi-sliders.show { display: grid; }
+
+    .progress-wrap {
+      display: none; background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px;
+    }
+    .progress-bar-bg { height: 8px; background: #1e293b; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .progress-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan), var(--emerald)); transition: width 0.12s linear; }
+
+    /* ==================== STEP 2 ==================== */
+    .s2-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 1060px) { .s2-grid { grid-template-columns: 1fr 350px; } }
+
+    .s2-toolbar {
+      background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px 10px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .canvas-stage {
+      position: relative; width: 100%; height: 540px;
+      background: #04060a; border-radius: 10px; border: 1px solid var(--border);
+      overflow: hidden; touch-action: none;
+    }
+    @media (max-width: 640px) { .canvas-stage { height: 400px; } }
+    #s2-canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+
+    /* Fixed Top-Right 3x Loupe Magnifier */
+    .s2-loupe-box {
+      position: absolute; top: 10px; right: 10px; z-index: 15;
+      width: 132px; height: 132px; border-radius: 10px;
+      border: 2px solid #facc15; background: #04060a;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.8);
+      display: none; overflow: hidden; pointer-events: none;
+    }
+    #s2-loupe-canvas { display: block; width: 100%; height: 100%; }
+    .s2-loupe-lbl {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      background: rgba(7,11,20,0.85); color: #facc15;
+      font-size: 10px; font-weight: 800; text-align: center; padding: 2px 4px;
+    }
+
+    .edited-ticks-bar { position: relative; height: 10px; margin-bottom: 2px; }
+    .ed-tick {
+      position: absolute; top: 1px; width: 4px; height: 8px; border-radius: 2px;
+      background: var(--amber); transform: translateX(-50%);
+    }
+
+    /* ==================== STEP 3 ==================== */
+    .s3-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 1180px) { .s3-grid { grid-template-columns: 1fr 395px; } }
+
+    .viewport-split { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 780px) {
+      .viewport-split.mode-split { grid-template-columns: 40% 60%; }
+    }
+    .viewport-split.mode-3d .s3-2d-box { display: none; }
+
+    .s3-2d-box {
+      position: relative; height: 450px; background: #04060a;
+      border-radius: 10px; border: 1px solid var(--border);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      overflow: hidden; touch-action: none;
+    }
+    #s3-2d-canvas { display: block; max-width: 100%; max-height: calc(100% - 38px); cursor: crosshair; }
+
+    .v1-bar {
+      position: absolute; bottom: 0; left: 0; right: 0; height: 38px;
+      background: rgba(11, 15, 25, 0.94); border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 8px; gap: 4px; overflow-x: auto; z-index: 15;
+    }
+    .v1-btn {
+      padding: 4px 7px; border-radius: 6px; font-size: 10px; font-weight: 700;
+      border: 1px solid var(--border); background: var(--bg-input); color: var(--muted);
+      cursor: pointer; white-space: nowrap;
+    }
+    .v1-btn.active { background: rgba(250, 204, 21, 0.18); border-color: #facc15; color: #facc15; }
+
+    .swatch-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .swatch-btn {
+      width: 20px; height: 20px; border-radius: 50%; border: 2px solid transparent;
+      cursor: pointer; transition: transform 0.12s, border-color 0.12s; padding: 0;
+    }
+    .swatch-btn:hover { transform: scale(1.12); }
+    .swatch-btn.active { border-color: #ffffff; box-shadow: 0 0 8px rgba(255,255,255,0.6); }
+
+    #s3-3d-draw-canvas {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      z-index: 14; pointer-events: none; touch-action: none;
+    }
+    #s3-3d-draw-canvas.drawing-active { pointer-events: auto; cursor: crosshair; }
+
+    .s3-3d-box {
+      position: relative; width: 100%; height: 450px; background: #050811;
+      border-radius: 10px; border: 1px solid var(--border);
+      overflow: hidden; touch-action: none; cursor: grab;
+    }
+    .s3-3d-box:active { cursor: grabbing; }
+    @media (max-width: 640px) { .s3-3d-box, .s3-2d-box { height: 340px; } }
+
+    .hud {
+      position: absolute; pointer-events: none; z-index: 10;
+      background: rgba(11, 15, 25, 0.84); backdrop-filter: blur(6px);
+      border: 1px solid rgba(148,163,184,0.22); border-radius: 8px;
+      padding: 6px 9px; font-size: 11px;
+    }
+    .hud-tl { top: 10px; left: 10px; }
+    .hud-tr { top: 10px; right: 10px; text-align: right; }
+    .hud-bl { bottom: 10px; left: 10px; display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+    .hud-br { bottom: 10px; right: 10px; color: var(--muted); font-size: 10px; }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+
+    .vel-chart-box {
+      position: relative; width: 100%; height: 126px;
+      background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: 10px; overflow: hidden; cursor: ew-resize; touch-action: none;
+    }
+    #vel-canvas { display: block; width: 100%; height: 100%; }
+
+    .timeline-wrap { position: relative; padding-top: 18px; margin-top: 4px; }
+    .kf-markers { position: absolute; top: 0; left: 0; right: 0; height: 17px; pointer-events: none; }
+    .kf-tag {
+      position: absolute; transform: translateX(-50%); font-size: 9px; font-weight: 800;
+      padding: 1px 5px; border-radius: 4px; background: rgba(0,229,255,0.16);
+      color: var(--cyan); border: 1px solid rgba(0,229,255,0.42); white-space: nowrap;
+    }
+
+    /* Right Sidebar */
+    .tab-bar {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px;
+      background: var(--bg-input); padding: 4px; border-radius: 10px;
+      border: 1px solid var(--border); margin-bottom: 12px;
+    }
+    .tab-btn {
+      padding: 8px 6px; border-radius: 7px; border: 1px solid transparent;
+      background: transparent; color: var(--muted);
+      font-size: 11px; font-weight: 800; cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--bg-card-2); color: var(--cyan); border-color: rgba(0,229,255,0.45);
+    }
+    .tab-content { display: none; }
+    .tab-content.active { display: flex; flex-direction: column; gap: 10px; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .kpi-card {
+      background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-card.wide { grid-column: span 2; }
+    .kpi-label { font-size: 10px; color: var(--muted); font-weight: 700; display: flex; justify-content: space-between; }
+    .kpi-val { font-size: 15px; font-weight: 900; font-family: ui-monospace, Menlo, monospace; margin-top: 2px; }
+    .kpi-sub { font-size: 10px; color: #cbd5e1; margin-top: 2px; line-height: 1.35; }
+
+    .diag-item {
+      background: var(--bg-input); border-left: 3px solid var(--cyan);
+      border-radius: 7px; padding: 8px 10px; font-size: 11px; line-height: 1.48;
+    }
+    .diag-item.warn { border-left-color: var(--amber); }
+    .diag-item.good { border-left-color: var(--emerald); }
+    .drill-item {
+      background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.32);
+      border-radius: 8px; padding: 8px 10px; font-size: 11px; line-height: 1.45;
+    }
+    .drill-item strong { color: #34d399; display: block; margin-bottom: 2px; }
+
+    #toast {
+      position: fixed; bottom: 20px; left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(11, 15, 25, 0.96); border: 1px solid var(--cyan);
+      color: var(--text); padding: 9px 18px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; box-shadow: 0 8px 26px rgba(0,0,0,0.75);
+      opacity: 0; pointer-events: none; transition: all 0.22s ease; z-index: 99;
+      max-width: 92vw; text-align: center;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== HEADER ==================== -->
+  <header>
+    <div class="brand">
+      <div class="brand-logo">W</div>
+      <div>
+        <h1>3D <span>WOODBALL</span></h1>
+        <div class="brand-sub">專業木球 3D 揮桿分析系統 · 錄屏安全裁切 · 自由畫線與動態軌跡</div>
+      </div>
+    </div>
+
+    <nav class="stepper" aria-label="三步流程">
+      <button class="step-btn active" data-step="1">1. 上載與剪輯</button>
+      <button class="step-btn" data-step="2" disabled>2. 精準對位微調</button>
+      <button class="step-btn" data-step="3" disabled>3. 3D 分析與報告</button>
+    </nav>
+
+    <div class="header-actions">
+      <button id="btn-load-json" class="btn btn-sm">📂 載入專案 (.json)</button>
+      <button id="btn-save-json" class="btn btn-sm" disabled>💾 儲存專案 (.json)</button>
+      <input id="json-file-input" type="file" accept=".json,application/json" style="display:none;" />
+    </div>
+  </header>
+
+  <main>
+    <!-- ==================== STEP 1: UPLOAD, TRIM & SAFE ROI ==================== -->
+    <section id="view-step-1" class="step-view active">
+      <div class="s1-grid">
+        <div class="panel" style="display:flex; flex-direction:column; gap:11px;">
+          <div id="s1-dropzone" class="upload-zone">
+            <div style="font-size:28px; margin-bottom:4px;">🎬</div>
+            <div style="font-size:14px; font-weight:800; color:var(--cyan);">點擊或拖曳上載木球揮桿影片</div>
+            <div style="font-size:11px; color:var(--muted); margin-top:4px;">支援 iPhone / Android / Mac (.mp4, .mov, .webm)</div>
+            <input id="s1-file-input" type="file" accept="video/*" style="display:none;" />
+          </div>
+
+          <div class="subcard" style="display:flex; flex-direction:column; gap:9px;">
+            <div>
+              <label class="field-label">擊球類型</label>
+              <div class="grid-2">
+                <button class="btn-pill active" data-opt="shotType" data-val="fairway">球道長打 (Fairway)</button>
+                <button class="btn-pill" data-opt="shotType" data-val="gate">攻門短打 (Gate)</button>
+              </div>
+            </div>
+            <div>
+              <label class="field-label">慣用手</label>
+              <div class="grid-2">
+                <button class="btn-pill active" data-opt="handedness" data-val="right">右手球員</button>
+                <button class="btn-pill" data-opt="handedness" data-val="left">左手球員</button>
+              </div>
+            </div>
+            <div>
+              <label class="field-label">拍攝角度</label>
+              <div class="grid-2">
+                <button class="btn-pill active" data-opt="cameraAngle" data-val="dtl">背後拍 (側面 / DTL)</button>
+                <button class="btn-pill" data-opt="cameraAngle" data-val="face_on">正面拍 (Face-On)</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Safe ROI Crop for IG / TikTok Screen Recordings -->
+          <div class="subcard" style="border-color:rgba(16,185,129,0.38);">
+            <div class="flex-between" style="margin-bottom:6px;">
+              <label class="field-label" style="margin:0; color:#34d399;">📱 IG / 手機錄屏安全區裁切 (Safe ROI)</label>
+              <span id="roi-summary" style="font-size:10px; font-family:monospace; color:var(--muted);">全畫面 100%</span>
+            </div>
+            <div class="grid-3">
+              <button class="btn-pill active" data-roi="off">全畫面 (100%)</button>
+              <button class="btn-pill" data-roi="ig">IG / TikTok 錄屏</button>
+              <button class="btn-pill" data-roi="custom">自訂裁切</button>
+            </div>
+            <div id="roi-custom-sliders" class="roi-sliders">
+              <div>
+                <div class="flex-between" style="font-size:10px; color:var(--muted);"><span>上裁切</span><span id="roi-t-lbl">0%</span></div>
+                <input id="roi-top" type="range" min="0" max="35" value="0" />
+              </div>
+              <div>
+                <div class="flex-between" style="font-size:10px; color:var(--muted);"><span>下裁切</span><span id="roi-b-lbl">0%</span></div>
+                <input id="roi-bottom" type="range" min="0" max="35" value="0" />
+              </div>
+              <div>
+                <div class="flex-between" style="font-size:10px; color:var(--muted);"><span>左裁切</span><span id="roi-l-lbl">0%</span></div>
+                <input id="roi-left" type="range" min="0" max="30" value="0" />
+              </div>
+              <div>
+                <div class="flex-between" style="font-size:10px; color:var(--muted);"><span>右裁切</span><span id="roi-r-lbl">0%</span></div>
+                <input id="roi-right" type="range" min="0" max="30" value="0" />
+              </div>
+            </div>
+          </div>
+
+          <button id="btn-start-track" class="btn btn-primary" style="width:100%; padding:12px;" disabled>
+            ⚡ 擷取影格並開始 AI 追蹤
+          </button>
+
+          <div id="s1-progress" class="progress-wrap">
+            <div class="flex-between" style="font-size:11px;">
+              <span id="s1-progress-text" style="color:var(--cyan); font-weight:700;">準備中...</span>
+              <span id="s1-progress-pct" style="font-family:monospace;">0%</span>
+            </div>
+            <div class="progress-bar-bg">
+              <div id="s1-progress-fill" class="progress-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" style="display:flex; flex-direction:column; gap:11px;">
+          <div class="section-title">
+            <span>影片預覽與剪輯範圍（綠框為安全追蹤區）</span>
+            <small id="s1-trim-info">尚未上載影片</small>
+          </div>
+
+          <div class="s1-preview-box" id="s1-preview-box">
+            <video id="s1-video" playsinline muted style="display:none;"></video>
+            <canvas id="s1-preview-canvas"></canvas>
+            <div id="s1-video-empty" style="text-align:center; padding:24px; color:var(--muted);">
+              <div style="font-size:36px; margin-bottom:8px;">📱</div>
+              <div style="font-size:13px; font-weight:700; color:var(--text);">請先上載木球揮桿影片</div>
+              <div style="font-size:11px; margin-top:4px;">上載後可裁切 IG 錄屏黑邊，並鎖定起點與終點再進行追蹤</div>
+            </div>
+          </div>
+
+          <div class="subcard" style="display:flex; flex-direction:column; gap:9px;">
+            <div class="flex-between">
+              <div class="flex-row">
+                <button id="s1-play-pause" class="btn btn-sm btn-primary" disabled>▶ 播放</button>
+                <button id="s1-play-trim" class="btn btn-sm" disabled>🔁 預覽剪輯段</button>
+              </div>
+              <span id="s1-cur-time" style="font-size:11px; font-family:monospace; color:var(--cyan);">0.00s / 0.00s</span>
+            </div>
+            <input id="s1-scrubber" type="range" min="0" max="10" step="0.02" value="0" disabled />
+
+            <div class="grid-2">
+              <div>
+                <div class="flex-between" style="margin-bottom:3px;">
+                  <label class="field-label" style="margin:0; color:var(--emerald);">開始準備 (Start)</label>
+                  <span id="s1-start-lbl" style="font-size:11px; font-family:monospace; color:var(--emerald);">0.00s</span>
+                </div>
+                <input id="s1-trim-start" type="range" min="0" max="10" step="0.04" value="0" disabled />
+                <button id="btn-set-start" class="btn btn-sm" style="margin-top:5px; width:100%;" disabled>📍 設為起點</button>
+              </div>
+              <div>
+                <div class="flex-between" style="margin-bottom:3px;">
+                  <label class="field-label" style="margin:0; color:var(--orange);">收桿結束 (End)</label>
+                  <span id="s1-end-lbl" style="font-size:11px; font-family:monospace; color:var(--orange);">0.00s</span>
+                </div>
+                <input id="s1-trim-end" type="range" min="0" max="10" step="0.04" value="3" disabled />
+                <button id="btn-set-end" class="btn btn-sm" style="margin-top:5px; width:100%;" disabled>🏁 設為終點</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STEP 2: PRECISION MARKING ==================== -->
+    <section id="view-step-2" class="step-view">
+      <div class="s2-grid">
+        <div class="panel" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="s2-toolbar">
+            <div class="flex-row">
+              <button id="s2-mode-edit" class="btn-pill active">🎯 標記模式</button>
+              <button id="s2-mode-pan" class="btn-pill">✋ 平移模式</button>
+              <label class="chk-row" style="font-size:11px; color:#34d399; margin-left:4px;">
+                <input id="s2-lock-body" type="checkbox" checked />
+                <span>🔒 鎖定身體骨架（專注微調桿頭）</span>
+              </label>
+            </div>
+            <div class="flex-row">
+              <button id="s2-zoom-out" class="btn btn-sm">-</button>
+              <span id="s2-zoom-lbl" style="font-size:11px; font-family:monospace; font-weight:800; color:var(--cyan); min-width:40px; text-align:center;">100%</span>
+              <button id="s2-zoom-in" class="btn btn-sm">+</button>
+              <button id="s2-zoom-reset" class="btn btn-sm">100% 重設</button>
+            </div>
+          </div>
+
+          <div class="canvas-stage" id="s2-stage">
+            <canvas id="s2-canvas"></canvas>
+            <!-- Fixed Top-Right 3x Loupe Magnifier -->
+            <div id="s2-loupe-box" class="s2-loupe-box">
+              <canvas id="s2-loupe-canvas" width="132" height="132"></canvas>
+              <div id="s2-loupe-lbl" class="s2-loupe-lbl">3x 放大鏡</div>
+            </div>
+          </div>
+
+          <div class="subcard" style="display:flex; flex-direction:column; gap:7px;">
+            <div class="flex-between">
+              <div class="flex-row">
+                <button id="s2-prev" class="btn btn-sm">◀ -1 格</button>
+                <button id="s2-play" class="btn btn-sm btn-primary">▶ 播放</button>
+                <button id="s2-next" class="btn btn-sm">+1 格 ▶</button>
+                <span style="font-size:11px; color:var(--muted);">方向鍵 0.5px 微調 · [ / ] 或 A / D 換格</span>
+              </div>
+              <div style="font-size:12px; font-family:monospace; color:var(--cyan); font-weight:800;">
+                影格 <span id="s2-frame-num">1</span> / <span id="s2-frame-total">1</span>
+                <span id="s2-edited-badge" style="display:none; margin-left:6px; color:var(--amber);">● 已標記</span>
+              </div>
+            </div>
+            <div class="edited-ticks-bar" id="s2-edited-ticks"></div>
+            <input id="s2-slider" type="range" min="0" max="1" value="0" />
+            <div class="grid-2" style="grid-template-columns: repeat(5, 1fr); gap:5px; margin-top:2px;">
+              <button class="btn btn-sm" data-set-kf="address">準備 (Address)</button>
+              <button class="btn btn-sm" data-set-kf="takeaway" style="border-color:rgba(167,139,250,0.55); color:#c4b5fd;">起桿 (Takeaway)</button>
+              <button class="btn btn-sm" data-set-kf="top">頂點 (Top)</button>
+              <button class="btn btn-sm btn-amber" data-set-kf="impact">擊球 (Impact)</button>
+              <button class="btn btn-sm" data-set-kf="finish">收桿 (Finish)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Fast Tracking Panel -->
+        <div class="panel" style="display:flex; flex-direction:column; gap:11px;">
+          <div class="section-title" style="margin-bottom:0;">
+            <span>極速桿頭與骨架工具</span>
+            <small style="color:var(--emerald);">無遮擋空心準星</small>
+          </div>
+
+          <div class="subcard" style="font-size:11px; color:var(--muted); display:grid; grid-template-columns:1fr 1fr; gap:5px;">
+            <div>準備：<strong id="kf-lbl-address" style="color:var(--text);">-</strong></div>
+            <div>起桿：<strong id="kf-lbl-takeaway" style="color:#c4b5fd;">-</strong></div>
+            <div>頂點：<strong id="kf-lbl-top" style="color:var(--text);">-</strong></div>
+            <div>擊球：<strong id="kf-lbl-impact" style="color:#fcd34d;">-</strong></div>
+            <div>收桿：<strong id="kf-lbl-finish" style="color:var(--text);">-</strong></div>
+          </div>
+
+          <div class="subcard" style="display:flex; flex-direction:column; gap:8px; border-color:rgba(0,229,255,0.35);">
+            <div style="font-size:11px; font-weight:800; color:var(--cyan);">30 秒自動追蹤與插值</div>
+            <button id="btn-ncc-track" class="btn btn-primary" style="width:100%;">
+              ⚡ AI 視覺自動追蹤桿頭 (NCC)
+            </button>
+            <button id="btn-polar-interp" class="btn btn-emerald" style="width:100%;">
+              📐 4點極座標圓弧插值 (全段)
+            </button>
+            <button id="btn-interp-body" class="btn" style="width:100%;">
+              🔄 平滑插值已調身體關節
+            </button>
+            <button id="btn-reset-frame" class="btn btn-sm btn-danger" style="width:100%;">
+              ↺ 還原此格
+            </button>
+          </div>
+
+          <div class="subcard" style="font-size:11px; color:var(--muted); line-height:1.5;">
+            <strong style="color:var(--text); display:block; margin-bottom:3px;">操作提示：</strong>
+            • 滾輪縮放 (100%–600%)，空白鍵或空白處拖曳平移。<br/>
+            • 拖曳桿頭或關節時，右上角會彈出 <strong>3x 放大鏡</strong> 零遮擋對位。<br/>
+            • 標準 1 格即可用 NCC 追蹤，或標 4 關鍵格用極座標圓弧插值。
+          </div>
+
+          <button id="btn-goto-step3" class="btn btn-primary" style="margin-top:auto; width:100%; padding:12px;">
+            🚀 生成 3D 分析與診斷報告 →
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STEP 3: 3D ANALYSIS & REPORT ==================== -->
+    <section id="view-step-3" class="step-view">
+      <div class="s3-grid">
+        <div class="panel" style="display:flex; flex-direction:column; gap:10px;">
+          <!-- 3D Camera Presets, Flip 180° & Actions -->
+          <div class="flex-between">
+            <div class="flex-row">
+              <button class="btn-pill active" data-cam="match">原片對齊 (Match)</button>
+              <button class="btn-pill" data-cam="dtl">背後 (DTL)</button>
+              <button class="btn-pill" data-cam="face_on">正面 (Face-On)</button>
+              <button class="btn-pill" data-cam="top">頂視角 (Top)</button>
+              <button class="btn-pill" data-cam="free">自由 (3D)</button>
+            </div>
+            <div class="flex-row">
+              <div class="flex-row" style="gap:3px; background:var(--bg-input); padding:3px; border-radius:9px; border:1px solid var(--border);">
+                <button class="btn-pill active" data-master-path="progressive" style="padding:4px 8px;">跟隨影片繪製</button>
+                <button class="btn-pill" data-master-path="full" style="padding:4px 8px;">全部顯示</button>
+                <button class="btn-pill" data-master-path="trailing" style="padding:4px 8px;">動態尾跡</button>
+              </div>
+              <button id="btn-flip-mallet" class="btn btn-sm btn-amber" title="即時將 3D 木球桿頭沿桿身反轉 180°">🔄 反轉桿頭 180°</button>
+              <label class="chk-row" style="font-size:11px; color:#facc15; background:var(--bg-input); padding:5px 9px; border-radius:8px; border:1px solid var(--border);">
+                <input id="s3-3d-draw-toggle" type="checkbox" />
+                <span>3D 畫線層</span>
+              </label>
+              <label class="chk-row" style="font-size:11px; color:var(--cyan); background:var(--bg-input); padding:5px 9px; border-radius:8px; border:1px solid var(--border);">
+                <input id="s3-split-toggle" type="checkbox" checked />
+                <span>並排原片</span>
+              </label>
+              <button id="s3-edit-frame" class="btn btn-sm">✎ 返回微調此格</button>
+              <button id="btn-export-png" class="btn btn-sm btn-emerald">📸 匯出截圖</button>
+            </div>
+          </div>
+
+          <!-- Split 2D (V1 Drawing) + 3D Viewport -->
+          <div id="s3-split" class="viewport-split mode-split">
+            <div class="s3-2d-box">
+              <canvas id="s3-2d-canvas"></canvas>
+              <div class="hud hud-tl" style="color:var(--cyan); font-weight:700;">2D 原片 · 自由分析畫線</div>
+              <div class="v1-bar">
+                <div class="flex-row" style="gap:4px; flex-wrap:nowrap;">
+                  <button class="v1-btn" data-v1-tool="none">🖱️選擇</button>
+                  <button class="v1-btn active" data-v1-tool="smart" title="手畫直線放手後自動拉直">✨智能直線</button>
+                  <button class="v1-btn" data-v1-tool="line">📏強制直線</button>
+                  <button class="v1-btn" data-v1-tool="freehand">✏️自由畫筆</button>
+                  <button class="v1-btn" data-v1-tool="circle">⭕頭部框</button>
+                  <button class="v1-btn" data-v1-tool="angle">📐量角器</button>
+                </div>
+                <div class="flex-row" style="gap:4px; flex-wrap:nowrap;">
+                  <button id="v1-undo" class="v1-btn" title="復原上一筆">↩️復原</button>
+                  <button id="v1-clear" class="v1-btn" style="color:#fca5a5;">🗑️清除</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="s3-3d-box" class="s3-3d-box">
+              <canvas id="s3-3d-draw-canvas"></canvas>
+              <div class="hud hud-tl">
+                <div style="font-weight:800;" id="hud-mode-title">球道長打 · 右手 · 背後拍</div>
+                <div style="font-size:10px; color:var(--muted);" id="hud-phase-lbl">階段：準備 (Address)</div>
+              </div>
+              <div class="hud hud-tr">
+                <div style="font-size:10px; color:var(--muted);">桿頭速度 / 手腕角度</div>
+                <div style="font-size:14px; font-weight:900; font-family:monospace; color:var(--cyan);">
+                  <span id="hud-speed">0.0</span><span style="font-size:10px;"> m/s</span>
+                  <span style="color:#34d399; margin-left:6px;"><span id="hud-wrist">150</span>°</span>
+                </div>
+              </div>
+              <div class="hud hud-bl">
+                <span><span class="dot" id="leg-club" style="background:var(--orange);"></span>桿頭軌跡</span>
+                <span><span class="dot" id="leg-hand" style="background:var(--cyan);"></span>手部軌跡</span>
+                <span style="color:#cbd5e1;">⬛黑膠=桿頭</span>
+                <span style="color:#fbbf24;">🟫窄頸=桿尾</span>
+              </div>
+              <div class="hud hud-br">拖曳旋轉 · 右鍵/Shift平移 · 滾輪縮放</div>
+            </div>
+          </div>
+
+          <!-- Interactive 3-Curve Synced Chart -->
+          <div class="vel-chart-box" id="vel-chart-box" title="點擊或拖曳曲線即時同步影片與 3D">
+            <canvas id="vel-canvas"></canvas>
+          </div>
+
+          <!-- Playback & Keyframe Jump Bar -->
+          <div class="subcard">
+            <div class="flex-between">
+              <div class="flex-row">
+                <button id="s3-prev" class="btn btn-sm">◀ -1 格</button>
+                <button id="s3-play" class="btn btn-sm btn-primary">⏸ 暫停</button>
+                <button id="s3-next" class="btn btn-sm">+1 格 ▶</button>
+                <select id="s3-speed">
+                  <option value="0.1">0.1x</option>
+                  <option value="0.25">0.25x</option>
+                  <option value="0.5" selected>0.5x</option>
+                  <option value="1">1.0x</option>
+                </select>
+              </div>
+              <div class="flex-row">
+                <button class="btn btn-sm" data-jump-kf="address">準備</button>
+                <button class="btn btn-sm" data-jump-kf="takeaway" style="border-color:rgba(167,139,250,0.5); color:#c4b5fd;">起桿</button>
+                <button class="btn btn-sm" data-jump-kf="top">頂點</button>
+                <button class="btn btn-sm btn-amber" data-jump-kf="impact">擊球</button>
+                <button class="btn btn-sm" data-jump-kf="finish">收桿</button>
+                <span style="font-size:11px; font-family:monospace; color:var(--cyan); font-weight:800; margin-left:4px;">
+                  <span id="s3-frame-num">1</span>/<span id="s3-frame-total">1</span>
+                </span>
+              </div>
+            </div>
+            <div class="timeline-wrap">
+              <div id="s3-kf-markers" class="kf-markers"></div>
+              <input id="s3-slider" type="range" min="0" max="1" value="0" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Sidebar: 2 Tabs -->
+        <aside class="panel" style="display:flex; flex-direction:column;">
+          <div class="tab-bar">
+            <button class="tab-btn active" data-rtab="style">🎨 軌跡與畫線</button>
+            <button class="tab-btn" data-rtab="metrics">🧠 數據 & AI 診斷</button>
+          </div>
+
+          <!-- TAB 1: PATH STYLING, DRAWING TOOL & 3D OVERLAYS -->
+          <div id="rtab-style" class="tab-content active">
+            <!-- 5-Stage Clubface Orientation Calibration -->
+            <div class="subcard" style="display:flex; flex-direction:column; gap:7px; border-color:rgba(167,139,250,0.45);">
+              <div class="flex-between">
+                <strong style="font-size:12px; color:#c4b5fd;">🎯 桿面朝向精準校正 (5 階段)</strong>
+                <button id="btn-reset-face-off" class="btn btn-sm" style="padding:3px 7px; font-size:10px;">↺ 重設 0°</button>
+              </div>
+              <div class="flex-between">
+                <label class="chk-row" style="font-size:11px; color:var(--cyan);">
+                  <input id="face-auto-roll" type="checkbox" checked /> 自動前臂自然旋轉
+                </label>
+                <span style="font-size:10px; color:var(--muted);">拖滑桿自動跳至該格對位</span>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:5px;">
+                <div>
+                  <div class="flex-between" style="font-size:10px; color:var(--muted);"><span>1. 準備 (Address)</span><span id="face-lbl-address" style="font-family:monospace; color:var(--text);">0°</span></div>
+                  <input id="face-off-address" data-face-kf="address" type="range" min="-180" max="180" step="1" value="0" />
+                </div>
+                <div>
+                  <div class="flex-between" style="font-size:10px; color:#c4b5fd;"><span>2. 起桿 (Takeaway)</span><span id="face-lbl-takeaway" style="font-family:monospace; color:#c4b5fd;">0°</span></div>
+                  <input id="face-off-takeaway" data-face-kf="takeaway" type="range" min="-180" max="180" step="1" value="0" />
+                </div>
+                <div>
+                  <div class="flex-between" style="font-size:10px; color:var(--muted);"><span>3. 頂點 (Top)</span><span id="face-lbl-top" style="font-family:monospace; color:var(--text);">0°</span></div>
+                  <input id="face-off-top" data-face-kf="top" type="range" min="-180" max="180" step="1" value="0" />
+                </div>
+                <div>
+                  <div class="flex-between" style="font-size:10px; color:#fcd34d;"><span>4. 擊球 (Impact)</span><span id="face-lbl-impact" style="font-family:monospace; color:#fcd34d;">0°</span></div>
+                  <input id="face-off-impact" data-face-kf="impact" type="range" min="-180" max="180" step="1" value="0" />
+                </div>
+                <div>
+                  <div class="flex-between" style="font-size:10px; color:var(--muted);"><span>5. 收桿 (Finish)</span><span id="face-lbl-finish" style="font-family:monospace; color:var(--text);">0°</span></div>
+                  <input id="face-off-finish" data-face-kf="finish" type="range" min="-180" max="180" step="1" value="0" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Self-Analysis Drawing Tool Panel -->
+            <div class="subcard" style="display:flex; flex-direction:column; gap:8px; border-color:rgba(250,204,21,0.38);">
+              <div class="flex-between">
+                <strong style="font-size:12px; color:#facc15;">✏️ 自由分析畫線工具</strong>
+                <label class="chk-row" style="font-size:11px; color:#facc15;">
+                  <input id="v1-visible" type="checkbox" checked /> 顯示畫線
+                </label>
+              </div>
+              <div class="flex-between">
+                <div class="swatch-row">
+                  <button class="swatch-btn" data-v1-swatch="#00e5ff" style="background:#00e5ff;" title="青色"></button>
+                  <button class="swatch-btn active" data-v1-swatch="#facc15" style="background:#facc15;" title="黃色"></button>
+                  <button class="swatch-btn" data-v1-swatch="#ff6b2b" style="background:#ff6b2b;" title="橙紅色"></button>
+                  <button class="swatch-btn" data-v1-swatch="#22c55e" style="background:#22c55e;" title="螢光綠"></button>
+                  <button class="swatch-btn" data-v1-swatch="#e879f9" style="background:#e879f9;" title="洋紅色"></button>
+                  <button class="swatch-btn" data-v1-swatch="#ffffff" style="background:#ffffff;" title="白色"></button>
+                  <input id="v1-color" type="color" value="#facc15" style="width:24px; height:20px;" title="自訂顏色" />
+                </div>
+              </div>
+              <div>
+                <div class="flex-between" style="font-size:10px; color:var(--text-muted);">
+                  <span>線條粗幼</span><span id="v1-width-lbl">3px</span>
+                </div>
+                <input id="v1-width" type="range" min="1" max="10" value="3" />
+              </div>
+              <div class="flex-between">
+                <label class="chk-row" style="font-size:11px; color:var(--cyan);">
+                  <input id="v1-auto-straighten" type="checkbox" checked /> ✨ 手畫直線自動拉直
+                </label>
+                <span style="font-size:10px; color:var(--text-muted);">放手即拉直</span>
+              </div>
+            </div>
+
+            <div class="subcard" style="display:flex; flex-direction:column; gap:8px;">
+              <div class="flex-between">
+                <strong style="font-size:12px; color:var(--orange);">桿頭軌跡 (Club Path)</strong>
+                <label class="chk-row" style="font-size:11px;"><input id="cp-show" type="checkbox" checked /> 顯示</label>
+              </div>
+              <div class="flex-between">
+                <label class="chk-row" style="font-size:11px;"><input id="cp-grad" type="checkbox" checked /> 速度漸變色</label>
+                <div class="flex-row" style="gap:5px;">
+                  <span style="font-size:11px; color:var(--text-muted);">顏色</span>
+                  <input id="cp-color" type="color" value="#ff6b00" />
+                </div>
+              </div>
+              <div class="grid-3">
+                <button class="btn-pill active" data-cp-fmt="solid">實線</button>
+                <button class="btn-pill" data-cp-fmt="dashed">虛線</button>
+                <button class="btn-pill" data-cp-fmt="dotted">點線</button>
+              </div>
+              <div class="grid-2">
+                <div>
+                  <div class="flex-between" style="font-size:10px; color:var(--text-muted);"><span>透明度</span><span id="cp-op-lbl">95%</span></div>
+                  <input id="cp-opacity" type="range" min="10" max="100" value="95" />
+                </div>
+                <div>
+                  <div class="flex-between" style="font-size:10px; color:var(--text-muted);"><span>粗幼</span><span id="cp-th-lbl">3</span></div>
+                  <input id="cp-thick" type="range" min="1" max="6" value="3" />
+                </div>
+              </div>
+              <div class="grid-3">
+                <button class="btn-pill active" data-cp-range="progressive">跟隨影片</button>
+                <button class="btn-pill" data-cp-range="full">全部顯示</button>
+                <button class="btn-pill" data-cp-range="trailing">動態尾跡</button>
+              </div>
+            </div>
+
+            <div class="subcard" style="display:flex; flex-direction:column; gap:8px;">
+              <div class="flex-between">
+                <strong style="font-size:12px; color:var(--cyan);">手部軌跡 (Hand Path)</strong>
+                <label class="chk-row" style="font-size:11px;"><input id="hp-show" type="checkbox" checked /> 顯示</label>
+              </div>
+              <div class="flex-between">
+                <label class="chk-row" style="font-size:11px;"><input id="hp-grad" type="checkbox" /> 速度漸變色</label>
+                <div class="flex-row" style="gap:5px;">
+                  <span style="font-size:11px; color:var(--text-muted);">顏色</span>
+                  <input id="hp-color" type="color" value="#00e5ff" />
+                </div>
+              </div>
+              <div class="grid-3">
+                <button class="btn-pill active" data-hp-fmt="solid">實線</button>
+                <button class="btn-pill" data-hp-fmt="dashed">虛線</button>
+                <button class="btn-pill" data-hp-fmt="dotted">點線</button>
+              </div>
+              <div class="grid-2">
+                <div>
+                  <div class="flex-between" style="font-size:10px; color:var(--text-muted);"><span>透明度</span><span id="hp-op-lbl">85%</span></div>
+                  <input id="hp-opacity" type="range" min="10" max="100" value="85" />
+                </div>
+                <div>
+                  <div class="flex-between" style="font-size:10px; color:var(--text-muted);"><span>粗幼</span><span id="hp-th-lbl">2</span></div>
+                  <input id="hp-thick" type="range" min="1" max="6" value="2" />
+                </div>
+              </div>
+              <div class="grid-3">
+                <button class="btn-pill active" data-hp-range="progressive">跟隨影片</button>
+                <button class="btn-pill" data-hp-range="full">全部顯示</button>
+                <button class="btn-pill" data-hp-range="trailing">動態尾跡</button>
+              </div>
+            </div>
+
+            <div class="subcard" style="display:flex; flex-direction:column; gap:8px;">
+              <strong style="font-size:12px; color:var(--emerald);">3D 輔助圖層與球桿外觀</strong>
+              <div class="grid-2">
+                <button class="btn-pill active" data-mallet-skin="white">比賽珍珠白</button>
+                <button class="btn-pill" data-mallet-skin="wood">經典原木棕</button>
+              </div>
+              <label class="chk-row" style="font-size:11px;"><input id="tog-plane" type="checkbox" checked /> 顯示標準揮桿平面 (Swing Plane)</label>
+              <label class="chk-row" style="font-size:11px;"><input id="tog-laser" type="checkbox" checked /> 顯示桿面指向雷射箭咀</label>
+              <label class="chk-row" style="font-size:11px;"><input id="tog-ghost" type="checkbox" /> 顯示 3D 擊球殘影序列 (7 桿)</label>
+            </div>
+          </div>
+
+          <!-- TAB 2: BIOMECHANICS & AI DIAGNOSIS -->
+          <div id="rtab-metrics" class="tab-content">
+            <div class="grid-2">
+              <button class="btn-pill active" data-s3-shot="fairway">球道長打標準</button>
+              <button class="btn-pill" data-s3-shot="gate">攻門短打標準</button>
+            </div>
+
+            <div class="subcard flex-between" style="background:linear-gradient(135deg, rgba(0,229,255,0.12), rgba(16,185,129,0.12)); border-color:rgba(0,229,255,0.4);">
+              <div>
+                <div style="font-size:11px; color:var(--cyan); font-weight:800;" id="ai-shot-badge">球道長打綜合評分</div>
+                <div style="font-size:10px; color:var(--muted); margin-top:2px;">X-Factor · 揮桿平面 · 手腕 · 穩定度</div>
+              </div>
+              <div style="font-size:26px; font-weight:900; font-family:monospace; color:var(--emerald);" id="ai-score">--</div>
+            </div>
+
+            <div class="kpi-grid">
+              <div class="kpi-card wide">
+                <div class="kpi-label"><span>肩髖分離角 (Peak X-Factor)</span><span id="kpi-xf-rating" style="color:var(--emerald);">--</span></div>
+                <div class="kpi-val" style="color:var(--cyan);" id="kpi-xf">--</div>
+                <div class="kpi-sub" id="kpi-xf-sub">肩轉 --° · 髖轉 --°</div>
+              </div>
+              <div class="kpi-card wide">
+                <div class="kpi-label"><span>揮桿平面 / 桿身斜度 (Lie Angle)</span><span id="kpi-plane-dev" style="color:#fcd34d;">--</span></div>
+                <div class="kpi-val" id="kpi-plane">--</div>
+                <div class="kpi-sub" id="kpi-plane-sub">--</div>
+              </div>
+              <div class="kpi-card wide">
+                <div class="kpi-label"><span>手腕釋放時機 (Lag / Casting)</span><span id="kpi-wrist-rating" style="color:#34d399;">--</span></div>
+                <div class="kpi-val" style="color:#34d399;" id="kpi-wrist">--</div>
+                <div class="kpi-sub" id="kpi-wrist-sub">--</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">頭部穩定度</div>
+                <div class="kpi-val" style="color:var(--cyan);" id="kpi-head">--</div>
+                <div class="kpi-sub" id="kpi-sway-sub">重心偏移 Sway --</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">上下桿節奏比</div>
+                <div class="kpi-val" style="color:var(--emerald);" id="kpi-tempo">--</div>
+                <div class="kpi-sub" id="kpi-peak-sub">--</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">桿頭路徑 (Path)</div>
+                <div class="kpi-val" style="color:var(--orange);" id="kpi-path">--</div>
+                <div class="kpi-sub" id="kpi-path-lbl">--</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">擊球桿面角推算</div>
+                <div class="kpi-val" style="color:#fbbf24;" id="kpi-face">--</div>
+                <div class="kpi-sub" id="kpi-face-lbl">--</div>
+              </div>
+            </div>
+
+            <div style="font-size:12px; font-weight:800; color:var(--cyan);">木球 AI 專業診斷</div>
+            <div id="ai-diag-list" style="display:flex; flex-direction:column; gap:6px;"></div>
+
+            <div style="font-size:12px; font-weight:800; color:var(--emerald); margin-top:2px;">具體木球修正練習 (Drills)</div>
+            <div id="ai-drill-list" style="display:flex; flex-direction:column; gap:6px;"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast">系統提示</div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. CONSTANTS & STATE
+      // =========================================================================
+      const JOINTS = [
+        'head', 'lShoulder', 'rShoulder', 'lElbow', 'rElbow',
+        'lWrist', 'rWrist', 'lHip', 'rHip', 'lKnee', 'rKnee',
+        'lAnkle', 'rAnkle', 'mallet'
+      ];
+      const BODY_JOINTS = JOINTS.filter(j => j !== 'mallet');
+      const JOINT_META = {
+        head:      { name: '頭',     color: '#38bdf8' },
+        lShoulder: { name: '左肩',   color: '#38bdf8' },
+        rShoulder: { name: '右肩',   color: '#38bdf8' },
+        lElbow:    { name: '左肘',   color: '#38bdf8' },
+        rElbow:    { name: '右肘',   color: '#38bdf8' },
+        lWrist:    { name: '左手腕', color: '#00e5ff' },
+        rWrist:    { name: '右手腕', color: '#00e5ff' },
+        lHip:      { name: '左髖',   color: '#38bdf8' },
+        rHip:      { name: '右髖',   color: '#38bdf8' },
+        lKnee:     { name: '左膝',   color: '#38bdf8' },
+        rKnee:     { name: '右膝',   color: '#38bdf8' },
+        lAnkle:    { name: '左腳踝', color: '#38bdf8' },
+        rAnkle:    { name: '右腳踝', color: '#38bdf8' },
+        mallet:    { name: '木球桿頭', color: '#ff6b00' }
+      };
+      const BONES = [
+        ['lShoulder', 'rShoulder'], ['lHip', 'rHip'],
+        ['lShoulder', 'lHip'], ['rShoulder', 'rHip'],
+        ['lShoulder', 'lElbow'], ['lElbow', 'lWrist'],
+        ['rShoulder', 'rElbow'], ['rElbow', 'rWrist'],
+        ['lHip', 'lKnee'], ['lKnee', 'lAnkle'],
+        ['rHip', 'rKnee'], ['rKnee', 'rAnkle']
+      ];
+      const BONE_L = { UPPER_ARM: 0.30, FORE_ARM: 0.27, THIGH: 0.43, SHIN: 0.42, MALLET: 0.90 };
+
+      const state = {
+        step: 1,
+        setup: { shotType: 'fairway', handedness: 'right', cameraAngle: 'dtl', fps: 22 },
+        roi: { mode: 'off', top: 0, bottom: 0, left: 0, right: 0 },
+        videoUrl: null,
+        trimStart: 0,
+        trimEnd: 3,
+        session: null,
+        currentFrame: 0,
+        playing: false,
+        playSpeed: 0.5,
+        lastTick: 0,
+        activeCam: 'match',
+        splitView: true,
+        rightTab: 'style',
+        malletFlip180: false,
+        malletSkin: 'white',
+        autoForearmRoll: true,
+        faceOffsets: { address: 0, takeaway: 0, top: 0, impact: 0, finish: 0 },
+        // Step 2 Zoom, Pan & Marking
+        view: { zoom: 1, panX: 0, panY: 0, baseX: 0, baseY: 0, baseW: 1, baseH: 1 },
+        toolMode: 'edit',
+        lockBody: true,
+        spaceDown: false,
+        selectedJoint: 'mallet',
+        draggingJoint: null,
+        panning: false,
+        panStart: { x: 0, y: 0, origX: 0, origY: 0 },
+        hoverJoint: null,
+        // Step 3 Path Styling & Scene Toggles
+        pathStyle: {
+          club: { show: true, grad: true, color: '#ff6b00', fmt: 'solid', opacity: 0.95, thick: 3, range: 'progressive' },
+          hand: { show: true, grad: false, color: '#00e5ff', fmt: 'solid', opacity: 0.85, thick: 2, range: 'progressive' }
+        },
+        sceneFlags: { plane: true, laser: true, ghost: false },
+        v1: {
+          tool: 'smart', color: '#facc15', width: 3, autoStraighten: true,
+          visible: true, drawOn3D: false,
+          shapes2D: [], shapes3D: [], draft: null, draftTarget: null
+        }
+      };
+
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const clonePts = (pts) => {
+        const out = {};
+        JOINTS.forEach(k => { out[k] = { x: pts[k].x, y: pts[k].y }; });
+        return out;
+      };
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+      }
+
+      // =========================================================================
+      // 2. STEP 1: UPLOAD, SAFE ROI & DYNAMIC MEDIAPIPE POSE TRACKING
+      // =========================================================================
+      let s1Video, s1PreviewCanvas, s1PreviewCtx, s1Scrubber, s1TrimStart, s1TrimEnd;
+      let cachedPoseLandmarker = null;
+
+      function getCropPixels(vw, vh) {
+        const sx = Math.round((state.roi.left / 100) * vw);
+        const sy = Math.round((state.roi.top / 100) * vh);
+        const sw = Math.max(32, Math.round(vw * (1 - (state.roi.left + state.roi.right) / 100)));
+        const sh = Math.max(32, Math.round(vh * (1 - (state.roi.top + state.roi.bottom) / 100)));
+        return { sx, sy, sw, sh };
+      }
+
+      function renderStep1Preview() {
+        if (!state.videoUrl || !s1Video || !s1Video.videoWidth) return;
+        const box = document.getElementById('s1-preview-box');
+        const vw = s1Video.videoWidth, vh = s1Video.videoHeight;
+        const aspect = vw / vh;
+        let dw = box.clientWidth, dh = dw / aspect;
+        if (dh > box.clientHeight) { dh = box.clientHeight; dw = dh * aspect; }
+        dw = Math.max(100, Math.round(dw)); dh = Math.max(100, Math.round(dh));
+        if (s1PreviewCanvas.width !== dw || s1PreviewCanvas.height !== dh) {
+          s1PreviewCanvas.width = dw; s1PreviewCanvas.height = dh;
+        }
+
+        s1PreviewCtx.clearRect(0, 0, dw, dh);
+        s1PreviewCtx.drawImage(s1Video, 0, 0, dw, dh);
+
+        const rx = (state.roi.left / 100) * dw;
+        const ry = (state.roi.top / 100) * dh;
+        const rw = dw * (1 - (state.roi.left + state.roi.right) / 100);
+        const rh = dh * (1 - (state.roi.top + state.roi.bottom) / 100);
+
+        if (state.roi.top > 0 || state.roi.bottom > 0 || state.roi.left > 0 || state.roi.right > 0) {
+          s1PreviewCtx.fillStyle = 'rgba(4, 7, 13, 0.72)';
+          s1PreviewCtx.fillRect(0, 0, dw, ry);
+          s1PreviewCtx.fillRect(0, ry + rh, dw, dh - (ry + rh));
+          s1PreviewCtx.fillRect(0, ry, rx, rh);
+          s1PreviewCtx.fillRect(rx + rw, ry, dw - (rx + rw), rh);
+
+          s1PreviewCtx.strokeStyle = '#10b981';
+          s1PreviewCtx.lineWidth = 2;
+          s1PreviewCtx.setLineDash([6, 4]);
+          s1PreviewCtx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+          s1PreviewCtx.setLineDash([]);
+        }
+
+        const dur = s1Video.duration || 0;
+        document.getElementById('s1-cur-time').textContent = s1Video.currentTime.toFixed(2) + 's / ' + dur.toFixed(2) + 's';
+        if (s1Scrubber) s1Scrubber.value = s1Video.currentTime;
+      }
+
+      function applyROIPreset(mode) {
+        state.roi.mode = mode;
+        document.querySelectorAll('[data-roi]').forEach(b => b.classList.toggle('active', b.dataset.roi === mode));
+        document.getElementById('roi-custom-sliders').classList.toggle('show', mode === 'custom');
+        if (mode === 'off') { state.roi.top = 0; state.roi.bottom = 0; state.roi.left = 0; state.roi.right = 0; }
+        else if (mode === 'ig') { state.roi.top = 12; state.roi.bottom = 18; state.roi.left = 0; state.roi.right = 14; }
+        syncROISlidersUI();
+        renderStep1Preview();
+      }
+
+      function syncROISlidersUI() {
+        document.getElementById('roi-top').value = state.roi.top;
+        document.getElementById('roi-bottom').value = state.roi.bottom;
+        document.getElementById('roi-left').value = state.roi.left;
+        document.getElementById('roi-right').value = state.roi.right;
+        document.getElementById('roi-t-lbl').textContent = state.roi.top + '%';
+        document.getElementById('roi-b-lbl').textContent = state.roi.bottom + '%';
+        document.getElementById('roi-l-lbl').textContent = state.roi.left + '%';
+        document.getElementById('roi-r-lbl').textContent = state.roi.right + '%';
+        const active = (state.roi.top + state.roi.bottom + state.roi.left + state.roi.right) > 0;
+        document.getElementById('roi-summary').textContent = active
+          ? '上' + state.roi.top + '% 下' + state.roi.bottom + '% 左' + state.roi.left + '% 右' + state.roi.right + '%'
+          : '全畫面 100%';
+      }
+
+      function handleVideoFile(file) {
+        if (!file) return;
+        if (state.videoUrl) URL.revokeObjectURL(state.videoUrl);
+        state.videoUrl = URL.createObjectURL(file);
+        s1Video.src = state.videoUrl;
+        s1PreviewCanvas.style.display = 'block';
+        document.getElementById('s1-video-empty').style.display = 'none';
+
+        s1Video.onloadedmetadata = () => {
+          const dur = s1Video.duration || 4;
+          state.trimStart = 0;
+          state.trimEnd = Math.min(dur, 4.0);
+          s1Scrubber.max = dur; s1Scrubber.value = 0; s1Scrubber.disabled = false;
+          s1TrimStart.max = dur; s1TrimStart.value = 0; s1TrimStart.disabled = false;
+          s1TrimEnd.max = dur; s1TrimEnd.value = state.trimEnd; s1TrimEnd.disabled = false;
+          document.getElementById('btn-set-start').disabled = false;
+          document.getElementById('btn-set-end').disabled = false;
+          document.getElementById('s1-play-pause').disabled = false;
+          document.getElementById('s1-play-trim').disabled = false;
+          document.getElementById('btn-start-track').disabled = false;
+          s1Video.currentTime = 0.01;
+          updateTrimLabels();
+          showToast('影片已載入！請拉動起點終點鎖定揮桿片段');
+        };
+        s1Video.onseeked = () => renderStep1Preview();
+      }
+
+      function updateTrimLabels() {
+        document.getElementById('s1-start-lbl').textContent = state.trimStart.toFixed(2) + 's';
+        document.getElementById('s1-end-lbl').textContent = state.trimEnd.toFixed(2) + 's';
+        const span = Math.max(0.25, state.trimEnd - state.trimStart);
+        const estFrames = clamp(Math.round(span * 22), 12, 90);
+        document.getElementById('s1-trim-info').textContent = '已鎖定 ' + span.toFixed(2) + ' 秒（約 ' + estFrames + ' 格）';
+      }
+
+      async function loadMediaPipePoseLandmarker(timeoutMs) {
+        if (cachedPoseLandmarker) return cachedPoseLandmarker;
+        try {
+          const loadTask = (async () => {
+            const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14');
+            const filesetResolver = await vision.FilesetResolver.forVisionTasks(
+              'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+            );
+            return await vision.PoseLandmarker.createFromOptions(filesetResolver, {
+              baseOptions: {
+                modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',
+                delegate: 'GPU'
+              },
+              runningMode: 'IMAGE',
+              numPoses: 1
+            });
+          })();
+          const timer = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs || 8000));
+          cachedPoseLandmarker = await Promise.race([loadTask, timer]);
+          return cachedPoseLandmarker;
+        } catch (err) {
+          console.warn('MediaPipe fallback:', err);
+          return null;
+        }
+      }
+
+      function estimateInitialClubhead(pts2D) {
+        const elMidX = (pts2D.lElbow.x + pts2D.rElbow.x) * 0.5;
+        const elMidY = (pts2D.lElbow.y + pts2D.rElbow.y) * 0.5;
+        const wrMidX = (pts2D.lWrist.x + pts2D.rWrist.x) * 0.5;
+        const wrMidY = (pts2D.lWrist.y + pts2D.rWrist.y) * 0.5;
+        const ankY = (pts2D.lAnkle.y + pts2D.rAnkle.y) * 0.5;
+        const dx = wrMidX - elMidX, dy = Math.max(0.06, wrMidY - elMidY);
+        const len = Math.hypot(dx, dy) || 1;
+        const shaftEst = clamp(ankY - wrMidY + 0.02, 0.24, 0.38);
+        return {
+          x: clamp(wrMidX + (dx / len) * shaftEst * 0.55, 0.02, 0.98),
+          y: clamp(wrMidY + (dy / len) * shaftEst, 0.02, 0.98)
+        };
+      }
+
+      function buildFallbackPose(cameraAngle, handedness) {
+        const dir = handedness === 'right' ? 1 : -1;
+        const cx = 0.46, cy = 0.54;
+        const pts = cameraAngle === 'dtl' ? {
+          head:      { x: cx + 0.05 * dir, y: cy - 0.25 },
+          lShoulder: { x: cx + 0.02 * dir, y: cy - 0.16 },
+          rShoulder: { x: cx - 0.03 * dir, y: cy - 0.15 },
+          lElbow:    { x: cx + 0.06 * dir, y: cy - 0.03 },
+          rElbow:    { x: cx + 0.02 * dir, y: cy - 0.02 },
+          lWrist:    { x: cx + 0.10 * dir, y: cy + 0.07 },
+          rWrist:    { x: cx + 0.09 * dir, y: cy + 0.08 },
+          lHip:      { x: cx - 0.06 * dir, y: cy + 0.02 },
+          rHip:      { x: cx - 0.09 * dir, y: cy + 0.02 },
+          lKnee:     { x: cx - 0.03 * dir, y: cy + 0.18 },
+          rKnee:     { x: cx - 0.06 * dir, y: cy + 0.18 },
+          lAnkle:    { x: cx - 0.05 * dir, y: cy + 0.34 },
+          rAnkle:    { x: cx - 0.08 * dir, y: cy + 0.34 }
+        } : {
+          head:      { x: cx,        y: cy - 0.27 },
+          lShoulder: { x: cx - 0.08, y: cy - 0.18 },
+          rShoulder: { x: cx + 0.08, y: cy - 0.18 },
+          lElbow:    { x: cx - 0.06, y: cy - 0.05 },
+          rElbow:    { x: cx + 0.06, y: cy - 0.05 },
+          lWrist:    { x: cx - 0.01, y: cy + 0.06 },
+          rWrist:    { x: cx + 0.01, y: cy + 0.07 },
+          lHip:      { x: cx - 0.06, y: cy + 0.02 },
+          rHip:      { x: cx + 0.06, y: cy + 0.02 },
+          lKnee:     { x: cx - 0.07, y: cy + 0.19 },
+          rKnee:     { x: cx + 0.07, y: cy + 0.19 },
+          lAnkle:    { x: cx - 0.09, y: cy + 0.35 },
+          rAnkle:    { x: cx + 0.09, y: cy + 0.35 }
+        };
+        pts.mallet = estimateInitialClubhead(pts);
+        return pts;
+      }
+
+      function smoothBodyLandmarks(frames) {
+        const n = frames.length;
+        if (n < 5) return;
+        const w = [-3, 12, 17, 12, -3];
+        BODY_JOINTS.forEach(k => {
+          const sx = frames.map(f => f.pts2D[k].x), sy = frames.map(f => f.pts2D[k].y);
+          for (let i = 0; i < n; i++) {
+            let ax = 0, ay = 0, ws = 0;
+            for (let j = -2; j <= 2; j++) {
+              const idx = clamp(i + j, 0, n - 1);
+              ax += sx[idx] * w[j + 2]; ay += sy[idx] * w[j + 2]; ws += w[j + 2];
+            }
+            frames[i].pts2D[k].x = clamp(ax / ws, 0.01, 0.99);
+            frames[i].pts2D[k].y = clamp(ay / ws, 0.01, 0.99);
+          }
+        });
+      }
+
+      async function extractAndTrackVideo() {
+        if (!state.videoUrl || !s1Video.videoWidth) {
+          showToast('請先上載木球揮桿影片');
+          return;
+        }
+        s1Video.pause();
+        const progWrap = document.getElementById('s1-progress');
+        const progText = document.getElementById('s1-progress-text');
+        const progPct = document.getElementById('s1-progress-pct');
+        const progFill = document.getElementById('s1-progress-fill');
+        progWrap.style.display = 'block';
+        progText.textContent = '載入 MediaPipe AI 骨架模型 (8 秒逾時保護)...';
+        progPct.textContent = '8%'; progFill.style.width = '8%';
+
+        const landmarker = await loadMediaPipePoseLandmarker(8000);
+        const usedAI = !!landmarker;
+
+        const dur = Math.max(0.3, state.trimEnd - state.trimStart);
+        const totalFrames = clamp(Math.round(dur * 22), 12, 90);
+        const vw = s1Video.videoWidth, vh = s1Video.videoHeight;
+        const { sx, sy, sw, sh } = getCropPixels(vw, vh);
+        const scale = Math.min(1, 840 / Math.max(sw, sh));
+        const cw = Math.round(sw * scale), ch = Math.round(sh * scale);
+
+        const frames = [];
+        let lastGoodBody = buildFallbackPose(state.setup.cameraAngle, state.setup.handedness);
+
+        for (let i = 0; i < totalFrames; i++) {
+          const t = state.trimStart + (dur * i) / (totalFrames - 1);
+          await new Promise((resolve) => {
+            const onSeek = () => { s1Video.removeEventListener('seeked', onSeek); resolve(); };
+            s1Video.addEventListener('seeked', onSeek);
+            s1Video.currentTime = clamp(t, 0, Math.max(0.05, s1Video.duration - 0.02));
+          });
+
+          const off = document.createElement('canvas');
+          off.width = cw; off.height = ch;
+          const octx = off.getContext('2d', { willReadFrequently: true });
+          octx.drawImage(s1Video, sx, sy, sw, sh, 0, 0, cw, ch);
+
+          let pts2D = clonePts(lastGoodBody);
+          let worldZ = null;
+          if (landmarker) {
+            try {
+              const res = landmarker.detect(off);
+              if (res && res.landmarks && res.landmarks.length > 0 && res.landmarks[0].length >= 29) {
+                const lm = res.landmarks[0];
+                const m = (idx) => ({ x: clamp(lm[idx].x, 0.01, 0.99), y: clamp(lm[idx].y, 0.01, 0.99) });
+                pts2D.head = m(0);
+                pts2D.lShoulder = m(11); pts2D.rShoulder = m(12);
+                pts2D.lElbow = m(13);    pts2D.rElbow = m(14);
+                pts2D.lWrist = m(15);    pts2D.rWrist = m(16);
+                pts2D.lHip = m(23);      pts2D.rHip = m(24);
+                pts2D.lKnee = m(25);     pts2D.rKnee = m(26);
+                pts2D.lAnkle = m(27);    pts2D.rAnkle = m(28);
+                pts2D.mallet = estimateInitialClubhead(pts2D);
+                lastGoodBody = clonePts(pts2D);
+                if (res.worldLandmarks && res.worldLandmarks.length > 0) {
+                  const wl = res.worldLandmarks[0];
+                  worldZ = { lShoulder: wl[11].z, rShoulder: wl[12].z, lHip: wl[23].z, rHip: wl[24].z };
+                }
+              }
+            } catch (_) { /* keep lastGoodBody */ }
+          }
+
+          frames.push({
+            index: i, time: t - state.trimStart, canvas: off,
+            pts2D, origPts2D: clonePts(pts2D), worldZ,
+            pose3D: null, malletQuat: null, edited: false, editedBody: false,
+            clubSpeed: 0, handSpeed: 0, wristAngleDeg: 150, faceAngleDeg: 0,
+            shoulderYawDeg: 0, hipYawDeg: 0
+          });
+
+          const pct = Math.round(10 + ((i + 1) / totalFrames) * 90);
+          progText.textContent = usedAI
+            ? 'AI 骨架追蹤 ' + (i + 1) + '/' + totalFrames + '...'
+            : '擷取影格 ' + (i + 1) + '/' + totalFrames + ' (安全備援模式)...';
+          progPct.textContent = pct + '%';
+          progFill.style.width = pct + '%';
+        }
+
+        smoothBodyLandmarks(frames);
+        frames.forEach(f => {
+          f.pts2D.mallet = estimateInitialClubhead(f.pts2D);
+          f.origPts2D = clonePts(f.pts2D);
+        });
+
+        const kf = {
+          address:  Math.round(totalFrames * 0.10),
+          takeaway: Math.round(totalFrames * 0.24),
+          top:      Math.round(totalFrames * 0.44),
+          impact:   Math.round(totalFrames * 0.66),
+          finish:   Math.round(totalFrames * 0.90)
+        };
+
+        const session = {
+          shotType: state.setup.shotType,
+          handedness: state.setup.handedness,
+          cameraAngle: state.setup.cameraAngle,
+          fps: totalFrames / dur,
+          aspect: cw / ch,
+          videoW: cw,
+          videoH: ch,
+          keyframes: kf,
+          frames,
+          addressLieDeg: 56,
+          metrics: null
+        };
+
+        rebuildAll3DFrom2D(session);
+        state.session = session;
+        state.currentFrame = kf.address;
+        progWrap.style.display = 'none';
+
+        document.querySelectorAll('.step-btn').forEach(b => { b.disabled = false; });
+        document.getElementById('btn-save-json').disabled = false;
+        resetStep2View();
+        showToast(usedAI ? 'AI 骨架追蹤完成！可喺 Step 2 標記桿頭' : '已啟用安全備援骨架，可於 Step 2 微調');
+        goToStep(2);
+      }
+
+      // =========================================================================
+      // 3. STEP 2: NCC TRACKING & POLAR ARC INTERPOLATION
+      // =========================================================================
+      function getPatch(ctx, cx, cy, half) {
+        const w = ctx.canvas.width, h = ctx.canvas.height, sz = half * 2 + 1;
+        const x0 = Math.round(cx) - half, y0 = Math.round(cy) - half;
+        if (x0 < 0 || y0 < 0 || x0 + sz > w || y0 + sz > h) return null;
+        const data = ctx.getImageData(x0, y0, sz, sz).data;
+        const n = sz * sz, arr = new Float32Array(n);
+        let sum = 0;
+        for (let i = 0, p = 0; i < n; i++, p += 4) {
+          const luma = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+          arr[i] = luma; sum += luma;
+        }
+        const mean = sum / n;
+        let normSq = 0;
+        for (let i = 0; i < n; i++) { arr[i] -= mean; normSq += arr[i] * arr[i]; }
+        return { arr, norm: Math.sqrt(normSq) || 1 };
+      }
+
+      function nccScore(a, b) {
+        let dot = 0;
+        for (let i = 0; i < a.arr.length; i++) dot += a.arr[i] * b.arr[i];
+        return dot / (a.norm * b.norm);
+      }
+
+      function runNCCAutoTrack() {
+        if (!state.session) return;
+        const frames = state.session.frames;
+        const ancIdx = state.currentFrame;
+        const ancF = frames[ancIdx];
+        if (!ancF.canvas) { showToast('載入嘅 JSON 無原片像素，請用「4點極座標圓弧插值」'); return; }
+        ancF.edited = true;
+        const cw = state.session.videoW, ch = state.session.videoH, half = 8;
+        const wrX0 = (ancF.pts2D.lWrist.x + ancF.pts2D.rWrist.x) * 0.5 * cw;
+        const wrY0 = (ancF.pts2D.lWrist.y + ancF.pts2D.rWrist.y) * 0.5 * ch;
+        const mX0 = ancF.pts2D.mallet.x * cw, mY0 = ancF.pts2D.mallet.y * ch;
+        const refR = Math.max(26, Math.hypot(mX0 - wrX0, mY0 - wrY0));
+        const tpl = getPatch(ancF.canvas.getContext('2d'), mX0, mY0, half);
+        if (!tpl) { showToast('桿頭太近邊緣，請改用「4點極座標圓弧插值」'); return; }
+
+        const sweep = (step) => {
+          let px = mX0, py = mY0, vx = 0, vy = 0;
+          for (let i = ancIdx + step; i >= 0 && i < frames.length; i += step) {
+            const f = frames[i];
+            if (f.edited) {
+              const nx = f.pts2D.mallet.x * cw, ny = f.pts2D.mallet.y * ch;
+              vx = (nx - px) * 0.5; vy = (ny - py) * 0.5; px = nx; py = ny; continue;
+            }
+            const wrX = (f.pts2D.lWrist.x + f.pts2D.rWrist.x) * 0.5 * cw;
+            const wrY = (f.pts2D.lWrist.y + f.pts2D.rWrist.y) * 0.5 * ch;
+            const predX = clamp(px + vx, half + 1, cw - half - 2);
+            const predY = clamp(py + vy, half + 1, ch - half - 2);
+            const ctx = f.canvas.getContext('2d');
+            const sr = Math.round(refR * 0.28);
+            let best = -2, bx = predX, by = predY;
+            for (let dy = -sr; dy <= sr; dy += 3) {
+              for (let dx = -sr; dx <= sr; dx += 3) {
+                const cx = predX + dx, cy = predY + dy;
+                const dS = Math.hypot(cx - wrX, cy - wrY);
+                if (dS < refR * 0.65 || dS > refR * 1.32) continue;
+                const pt = getPatch(ctx, cx, cy, half);
+                if (!pt) continue;
+                const sc = nccScore(tpl, pt);
+                if (sc > best) { best = sc; bx = cx; by = cy; }
+              }
+            }
+            vx = (bx - px) * 0.5; vy = (by - py) * 0.5; px = bx; py = by;
+            f.pts2D.mallet = { x: clamp(bx / cw, 0.01, 0.99), y: clamp(by / ch, 0.01, 0.99) };
+          }
+        };
+        sweep(1); sweep(-1);
+        rebuildAll3DFrom2D(state.session);
+        renderStep2();
+        showToast('⚡ AI 視覺自動追蹤全段桿頭完成！');
+      }
+
+      function runPolarArcInterpolation() {
+        if (!state.session) return;
+        const frames = state.session.frames;
+        const anchors = frames.map((f, i) => f.edited ? i : -1).filter(i => i >= 0);
+        if (anchors.length < 2) { showToast('請先至少標記 2 個關鍵格（建議準備、頂點、擊球、收桿 4 格）'); return; }
+        const aspect = state.session.aspect || (9 / 16);
+        const toPolar = (f) => {
+          const wx = (f.pts2D.lWrist.x + f.pts2D.rWrist.x) * 0.5;
+          const wy = (f.pts2D.lWrist.y + f.pts2D.rWrist.y) * 0.5;
+          const dx = (f.pts2D.mallet.x - wx) * aspect, dy = f.pts2D.mallet.y - wy;
+          return { r: Math.hypot(dx, dy), th: Math.atan2(dy, dx) };
+        };
+        const ap = anchors.map(idx => toPolar(frames[idx]));
+        for (let k = 1; k < ap.length; k++) {
+          let diff = ap[k].th - ap[k - 1].th;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          ap[k].th = ap[k - 1].th + diff;
+        }
+        const applyP = (i, r, th) => {
+          const wx = (frames[i].pts2D.lWrist.x + frames[i].pts2D.rWrist.x) * 0.5;
+          const wy = (frames[i].pts2D.lWrist.y + frames[i].pts2D.rWrist.y) * 0.5;
+          frames[i].pts2D.mallet = {
+            x: clamp(wx + (Math.cos(th) * r) / aspect, 0.01, 0.99),
+            y: clamp(wy + Math.sin(th) * r, 0.01, 0.99)
+          };
+        };
+        for (let k = 0; k < anchors.length - 1; k++) {
+          const a = anchors[k], b = anchors[k + 1];
+          for (let i = a + 1; i < b; i++) {
+            const u = (i - a) / (b - a), t = u * u * (3 - 2 * u);
+            applyP(i, lerp(ap[k].r, ap[k + 1].r, t), lerp(ap[k].th, ap[k + 1].th, t));
+          }
+        }
+        for (let i = 0; i < anchors[0]; i++) applyP(i, ap[0].r, ap[0].th);
+        for (let i = anchors[anchors.length - 1] + 1; i < frames.length; i++) applyP(i, ap[ap.length - 1].r, ap[ap.length - 1].th);
+        rebuildAll3DFrom2D(state.session);
+        renderStep2();
+        showToast('📐 已根據 ' + anchors.length + ' 個關鍵格完成極座標圓弧插值！');
+      }
+
+      function runBodyInterpolation() {
+        if (!state.session) return;
+        const frames = state.session.frames;
+        const anchors = frames.map((f, i) => f.editedBody ? i : -1).filter(i => i >= 0);
+        if (anchors.length < 2) { showToast('請先解鎖身體並至少微調 2 個影格嘅身體關節'); return; }
+        for (let k = 0; k < anchors.length - 1; k++) {
+          const a = anchors[k], b = anchors[k + 1];
+          for (let i = a + 1; i < b; i++) {
+            const u = (i - a) / (b - a), t = u * u * (3 - 2 * u);
+            BODY_JOINTS.forEach(j => {
+              frames[i].pts2D[j].x = lerp(frames[a].pts2D[j].x, frames[b].pts2D[j].x, t);
+              frames[i].pts2D[j].y = lerp(frames[a].pts2D[j].y, frames[b].pts2D[j].y, t);
+            });
+          }
+        }
+        rebuildAll3DFrom2D(state.session);
+        renderStep2();
+        showToast('🔄 已平滑插值身體關節！');
+      }
+
+      // =========================================================================
+      // 4. RIGID 3D REBUILD & FIXED MALLET ORIENTATION (INCLINED SWING PLANE)
+      // =========================================================================
+      function constrainBone(origin, target, len) {
+        const dx = target.x - origin.x, dy = target.y - origin.y, dz = target.z - origin.z;
+        const d = Math.hypot(dx, dy, dz) || 1e-5;
+        return { x: origin.x + (dx / d) * len, y: origin.y + (dy / d) * len, z: origin.z + (dz / d) * len };
+      }
+
+      function getSwingPhase(i, kf) {
+        const tk = (typeof kf.takeaway === 'number') ? kf.takeaway : Math.round((kf.address + kf.top) * 0.5);
+        if (i <= kf.address) return 0;
+        if (i <= tk) return 0.35 * ((i - kf.address) / Math.max(1, tk - kf.address));
+        if (i <= kf.top) return 0.35 + 0.65 * ((i - tk) / Math.max(1, kf.top - tk));
+        if (i <= kf.impact) return 1 - (i - kf.top) / Math.max(1, kf.impact - kf.top);
+        if (i <= kf.finish) return -(i - kf.impact) / Math.max(1, kf.finish - kf.impact);
+        return -1;
+      }
+
+      function rebuildAll3DFrom2D(session) {
+        if (!session) return;
+        const frames = session.frames, total = frames.length, kf = session.keyframes;
+        const stanceSign = session.handedness === 'right' ? -1 : 1; // RH at -X facing +X
+        const isDTL = session.cameraAngle === 'dtl';
+        const aspect = session.aspect || (9 / 16);
+        const idxA = clamp(kf.address, 0, total - 1);
+        const refF = frames[idxA];
+
+        const refAnkY = (refF.pts2D.lAnkle.y + refF.pts2D.rAnkle.y) * 0.5;
+        const refHeadY = refF.pts2D.head.y;
+        const mPerY = 1.62 / Math.max(0.20, refAnkY - refHeadY);
+        const mPerX = mPerY * aspect;
+        const refMalX = refF.pts2D.mallet.x;
+
+        let lieAngleDeg = 56;
+        if (isDTL) {
+          const wrX = (refF.pts2D.lWrist.x + refF.pts2D.rWrist.x) * 0.5;
+          const wrY = (refF.pts2D.lWrist.y + refF.pts2D.rWrist.y) * 0.5;
+          const dxA = Math.abs((refF.pts2D.mallet.x - wrX) * aspect);
+          const dyA = Math.max(0.05, refF.pts2D.mallet.y - wrY);
+          lieAngleDeg = clamp(Math.atan2(dyA, dxA) * (180 / Math.PI), 50, 62);
+        }
+        session.addressLieDeg = lieAngleDeg;
+        const lieRad = lieAngleDeg * (Math.PI / 180);
+        const handOffsetX = Math.cos(lieRad) * BONE_L.MALLET * stanceSign;
+
+        for (let i = 0; i < total; i++) {
+          const f = frames[i], p2 = f.pts2D, phase = getSwingPhase(i, kf);
+          const p3 = {};
+          const isFull = session.shotType === 'fairway';
+          let shYawDeg = phase >= 0 ? phase * (isFull ? 78 : 28) : phase * (isFull ? 70 : 24);
+          let hipYawDeg = phase >= 0 ? phase * (isFull ? 40 : 12) : phase * (isFull ? 58 : 14);
+          if (f.worldZ) {
+            shYawDeg = lerp(shYawDeg, clamp(shYawDeg + (f.worldZ.lShoulder - f.worldZ.rShoulder) * 14, -95, 95), 0.3);
+            hipYawDeg = lerp(hipYawDeg, clamp(hipYawDeg + (f.worldZ.lHip - f.worldZ.rHip) * 10, -75, 75), 0.3);
+          }
+          f.shoulderYawDeg = shYawDeg; f.hipYawDeg = hipYawDeg;
+          const shRad = shYawDeg * (Math.PI / 180) * (-stanceSign);
+          const hipRad = hipYawDeg * (Math.PI / 180) * (-stanceSign);
+
+          if (isDTL) {
+            const mapXY = (pt) => ({ x: (pt.x - refMalX) * mPerX, y: Math.max(0.03, (refAnkY - pt.y) * mPerY + 0.04) });
+            const headXY = mapXY(p2.head);
+            const shMid2X = ((p2.lShoulder.x + p2.rShoulder.x) * 0.5 - refMalX) * mPerX;
+            const shMid2Y = Math.max(0.4, (refAnkY - (p2.lShoulder.y + p2.rShoulder.y) * 0.5) * mPerY + 0.04);
+            const hiMid2X = ((p2.lHip.x + p2.rHip.x) * 0.5 - refMalX) * mPerX;
+            const hiMid2Y = Math.max(0.3, (refAnkY - (p2.lHip.y + p2.rHip.y) * 0.5) * mPerY + 0.04);
+
+            const bodyX = Math.min(Math.abs(hiMid2X), 0.72) < 0.38 ? handOffsetX + 0.26 * stanceSign : hiMid2X;
+            const shX = Math.min(Math.abs(shMid2X), 0.65) < 0.25 ? handOffsetX + 0.08 * stanceSign : shMid2X;
+
+            p3.head = { x: lerp(headXY.x, shX - 0.06 * stanceSign, 0.35), y: headXY.y, z: phase * 0.025 };
+            const shW = 0.20, hiW = 0.145;
+            p3.lShoulder = { x: shX + Math.sin(shRad) * shW, y: shMid2Y, z: -Math.cos(shRad) * shW * (-stanceSign) };
+            p3.rShoulder = { x: shX - Math.sin(shRad) * shW, y: shMid2Y, z:  Math.cos(shRad) * shW * (-stanceSign) };
+            p3.lHip = { x: bodyX + Math.sin(hipRad) * hiW, y: hiMid2Y, z: -Math.cos(hipRad) * hiW * (-stanceSign) };
+            p3.rHip = { x: bodyX - Math.sin(hipRad) * hiW, y: hiMid2Y, z:  Math.cos(hipRad) * hiW * (-stanceSign) };
+
+            const lKnXY = mapXY(p2.lKnee), rKnXY = mapXY(p2.rKnee);
+            const lAnXY = mapXY(p2.lAnkle), rAnXY = mapXY(p2.rAnkle);
+            p3.lKnee = constrainBone(p3.lHip, { x: lerp(lKnXY.x, bodyX - 0.04 * stanceSign, 0.4), y: lKnXY.y, z: p3.lHip.z * 1.1 }, BONE_L.THIGH);
+            p3.rKnee = constrainBone(p3.rHip, { x: lerp(rKnXY.x, bodyX - 0.04 * stanceSign, 0.4), y: rKnXY.y, z: p3.rHip.z * 1.1 }, BONE_L.THIGH);
+            p3.lAnkle = constrainBone(p3.lKnee, { x: lerp(lAnXY.x, bodyX, 0.4), y: Math.min(0.06, lAnXY.y), z: p3.lKnee.z * 1.15 }, BONE_L.SHIN);
+            p3.rAnkle = constrainBone(p3.rKnee, { x: lerp(rAnXY.x, bodyX, 0.4), y: Math.min(0.06, rAnXY.y), z: p3.rKnee.z * 1.15 }, BONE_L.SHIN);
+
+            const lWrXY = mapXY(p2.lWrist), rWrXY = mapXY(p2.rWrist);
+            const wrX = (lWrXY.x + rWrXY.x) * 0.5, wrY = (lWrXY.y + rWrXY.y) * 0.5;
+            const handZ = phase * (isFull ? 0.50 : 0.25);
+            const handX = lerp(wrX, handOffsetX + Math.abs(phase) * 0.14 * stanceSign, 0.35);
+
+            p3.lWrist = { x: handX, y: wrY + 0.015, z: handZ + 0.025 * stanceSign };
+            p3.rWrist = { x: handX, y: wrY - 0.015, z: handZ - 0.025 * stanceSign };
+            p3.handMid = { x: handX, y: wrY, z: handZ };
+
+            const lElXY = mapXY(p2.lElbow), rElXY = mapXY(p2.rElbow);
+            p3.lElbow = constrainBone(p3.lShoulder, { x: lerp(lElXY.x, lerp(p3.lShoulder.x, handX, 0.5), 0.4), y: lElXY.y, z: lerp(p3.lShoulder.z, handZ, 0.55) }, BONE_L.UPPER_ARM);
+            p3.rElbow = constrainBone(p3.rShoulder, { x: lerp(rElXY.x, lerp(p3.rShoulder.x, handX, 0.5), 0.4), y: rElXY.y, z: lerp(p3.rShoulder.z, handZ, 0.55) }, BONE_L.UPPER_ARM);
+
+            const malXY = mapXY(p2.mallet);
+            const dxM = malXY.x - p3.handMid.x, dyM = malXY.y - p3.handMid.y;
+            const dzMag = Math.sqrt(Math.max(0, BONE_L.MALLET * BONE_L.MALLET - dxM * dxM - dyM * dyM));
+            const dzM = dzMag * (phase >= 0 ? 1 : -1) * clamp(Math.abs(phase) * 1.35, 0, 1);
+            p3.mallet = constrainBone(p3.handMid, { x: malXY.x, y: malXY.y, z: p3.handMid.z + dzM }, BONE_L.MALLET);
+          } else {
+            const mapZY = (pt) => ({ z: (pt.x - refMalX) * mPerX * (-stanceSign), y: Math.max(0.03, (refAnkY - pt.y) * mPerY + 0.04) });
+            const bodyX = handOffsetX + 0.24 * stanceSign, shX = handOffsetX + 0.08 * stanceSign;
+            const headZY = mapZY(p2.head);
+            const shMid2Z = ((p2.lShoulder.x + p2.rShoulder.x) * 0.5 - refMalX) * mPerX * (-stanceSign);
+            const shMid2Y = Math.max(0.4, (refAnkY - (p2.lShoulder.y + p2.rShoulder.y) * 0.5) * mPerY + 0.04);
+            const hiMid2Z = ((p2.lHip.x + p2.rHip.x) * 0.5 - refMalX) * mPerX * (-stanceSign);
+            const hiMid2Y = Math.max(0.3, (refAnkY - (p2.lHip.y + p2.rHip.y) * 0.5) * mPerY + 0.04);
+
+            p3.head = { x: shX - 0.06 * stanceSign, y: headZY.y, z: headZY.z };
+            const shW = 0.20, hiW = 0.145;
+            p3.lShoulder = { x: shX + Math.sin(shRad) * shW, y: shMid2Y, z: shMid2Z - Math.cos(shRad) * shW * (-stanceSign) };
+            p3.rShoulder = { x: shX - Math.sin(shRad) * shW, y: shMid2Y, z: shMid2Z + Math.cos(shRad) * shW * (-stanceSign) };
+            p3.lHip = { x: bodyX + Math.sin(hipRad) * hiW, y: hiMid2Y, z: hiMid2Z - Math.cos(hipRad) * hiW * (-stanceSign) };
+            p3.rHip = { x: bodyX - Math.sin(hipRad) * hiW, y: hiMid2Y, z: hiMid2Z + Math.cos(hipRad) * hiW * (-stanceSign) };
+
+            const lKnZY = mapZY(p2.lKnee), rKnZY = mapZY(p2.rKnee);
+            const lAnZY = mapZY(p2.lAnkle), rAnZY = mapZY(p2.rAnkle);
+            p3.lKnee = constrainBone(p3.lHip, { x: bodyX - 0.04 * stanceSign, y: lKnZY.y, z: lKnZY.z }, BONE_L.THIGH);
+            p3.rKnee = constrainBone(p3.rHip, { x: bodyX - 0.04 * stanceSign, y: rKnZY.y, z: rKnZY.z }, BONE_L.THIGH);
+            p3.lAnkle = constrainBone(p3.lKnee, { x: bodyX, y: Math.min(0.06, lAnZY.y), z: lAnZY.z }, BONE_L.SHIN);
+            p3.rAnkle = constrainBone(p3.rKnee, { x: bodyX, y: Math.min(0.06, rAnZY.y), z: rAnZY.z }, BONE_L.SHIN);
+
+            const lWrZY = mapZY(p2.lWrist), rWrZY = mapZY(p2.rWrist);
+            const wrZ = (lWrZY.z + rWrZY.z) * 0.5, wrY = (lWrZY.y + rWrZY.y) * 0.5;
+            const handX = handOffsetX + Math.abs(phase) * 0.14 * stanceSign;
+            p3.lWrist = { x: handX, y: wrY + 0.015, z: wrZ + 0.025 * stanceSign };
+            p3.rWrist = { x: handX, y: wrY - 0.015, z: wrZ - 0.025 * stanceSign };
+            p3.handMid = { x: handX, y: wrY, z: wrZ };
+
+            const lElZY = mapZY(p2.lElbow), rElZY = mapZY(p2.rElbow);
+            p3.lElbow = constrainBone(p3.lShoulder, { x: lerp(p3.lShoulder.x, handX, 0.5), y: lElZY.y, z: lElZY.z }, BONE_L.UPPER_ARM);
+            p3.rElbow = constrainBone(p3.rShoulder, { x: lerp(p3.rShoulder.x, handX, 0.5), y: rElZY.y, z: rElZY.z }, BONE_L.UPPER_ARM);
+
+            const malZY = mapZY(p2.mallet);
+            const dzM = malZY.z - p3.handMid.z, dyM = malZY.y - p3.handMid.y;
+            const dxMag = Math.sqrt(Math.max(0, BONE_L.MALLET * BONE_L.MALLET - dzM * dzM - dyM * dyM));
+            p3.mallet = constrainBone(p3.handMid, { x: p3.handMid.x - dxMag * stanceSign, y: malZY.y, z: malZY.z }, BONE_L.MALLET);
+          }
+
+          const leadSh = session.handedness === 'right' ? p3.lShoulder : p3.rShoulder;
+          const leadWr = session.handedness === 'right' ? p3.lWrist : p3.rWrist;
+          const vArm = new THREE.Vector3(leadSh.x - leadWr.x, leadSh.y - leadWr.y, leadSh.z - leadWr.z);
+          const vClub = new THREE.Vector3(p3.mallet.x - leadWr.x, p3.mallet.y - leadWr.y, p3.mallet.z - leadWr.z);
+          if (vArm.lengthSq() > 1e-6 && vClub.lengthSq() > 1e-6) {
+            f.wristAngleDeg = clamp(vArm.angleTo(vClub) * (180 / Math.PI), 65, 178);
+          } else {
+            f.wristAngleDeg = 150;
+          }
+          f.pose3D = p3;
+        }
+
+        // INCLINED SWING PLANE ORTHONORMAL BASIS + 5-STAGE FACE CALIBRATION
+        // Local +Y = shaft (mallet -> hands), Local -Z = Black Rubber Striking Face (桿頭)
+        const targetLine = new THREE.Vector3(0, 0, -1);
+        const getShaftU = (f) => new THREE.Vector3(
+          f.pose3D.handMid.x - f.pose3D.mallet.x,
+          f.pose3D.handMid.y - f.pose3D.mallet.y,
+          f.pose3D.handMid.z - f.pose3D.mallet.z
+        ).normalize();
+
+        const uArr = frames.map(f => getShaftU(f));
+        const idxI = clamp(kf.impact, 0, total - 1);
+        const idxTk = clamp((typeof kf.takeaway === 'number') ? kf.takeaway : Math.round((idxA + kf.top) * 0.5), 0, total - 1);
+        const idxT = clamp(kf.top, 0, total - 1);
+        const idxFin = clamp(kf.finish, 0, total - 1);
+
+        // Inclined swing plane normal defined by address/impact shaft & target line (-Z)
+        const uRef = uArr[idxA];
+        const planeN = new THREE.Vector3().crossVectors(uRef, targetLine);
+        if (planeN.lengthSq() < 1e-5) planeN.set(stanceSign, 0, 0);
+        else planeN.normalize();
+
+        // Smooth 5-stage forearm rotation angle (degrees from in-plane tangent toward openDir)
+        const isFullShot = session.shotType === 'fairway';
+        const autoRoll = (deg) => state.autoForearmRoll ? deg : 0;
+        const rollKnots = [
+          { idx: idxA,   deg: autoRoll(0) + (state.faceOffsets.address || 0) },
+          { idx: idxTk,  deg: autoRoll(isFullShot ? 24 : 8) + (state.faceOffsets.takeaway || 0) },
+          { idx: idxT,   deg: autoRoll(isFullShot ? 74 : 28) + (state.faceOffsets.top || 0) },
+          { idx: idxI,   deg: autoRoll(0) + (state.faceOffsets.impact || 0) },
+          { idx: idxFin, deg: autoRoll(isFullShot ? -72 : -25) + (state.faceOffsets.finish || 0) }
+        ].sort((a, b) => a.idx - b.idx);
+
+        const evalRollDeg = (i) => {
+          if (i <= rollKnots[0].idx) return rollKnots[0].deg;
+          if (i >= rollKnots[rollKnots.length - 1].idx) return rollKnots[rollKnots.length - 1].deg;
+          for (let k = 0; k < rollKnots.length - 1; k++) {
+            const a = rollKnots[k], b = rollKnots[k + 1];
+            if (i >= a.idx && i <= b.idx) {
+              const span = Math.max(1, b.idx - a.idx);
+              const u = (i - a.idx) / span;
+              const smooth = 0.5 - 0.5 * Math.cos(Math.PI * u);
+              return lerp(a.deg, b.deg, smooth);
+            }
+          }
+          return 0;
+        };
+
+        const buildBasisQuat = (u, faceDir) => {
+          const localY = u.clone().normalize();
+          const localZ = faceDir.clone().negate().normalize(); // local -Z = faceDir
+          const localX = new THREE.Vector3().crossVectors(localY, localZ);
+          if (localX.lengthSq() < 1e-5) localX.set(1, 0, 0);
+          else localX.normalize();
+          localZ.crossVectors(localX, localY).normalize();
+          return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(localX, localY, localZ));
+        };
+
+        for (let i = 0; i < total; i++) {
+          const f = frames[i];
+          const curU = uArr[i];
+
+          // Project planeN orthogonal to current shaft curU
+          const ePerp = planeN.clone().addScaledVector(curU, -planeN.dot(curU));
+          if (ePerp.lengthSq() < 1e-5) ePerp.set(stanceSign, 0, 0);
+          else ePerp.normalize();
+
+          // In-plane tangent vector: identically equals targetLine (0, 0, -1) at Address & Impact
+          const eTan = new THREE.Vector3().crossVectors(ePerp, curU).normalize();
+          // Open direction perpendicular to shaft: up-right (+X,+Y) at top for RH, up-left (-X,+Y) for LH
+          const openDir = ePerp.clone().multiplyScalar(stanceSign);
+
+          const psiRad = evalRollDeg(i) * (Math.PI / 180);
+          const faceDir = eTan.clone().multiplyScalar(Math.cos(psiRad))
+            .addScaledVector(openDir, Math.sin(psiRad))
+            .normalize();
+          if (state.malletFlip180) faceDir.negate();
+
+          f.malletQuat = buildBasisQuat(curU, faceDir);
+          f.faceAngleDeg = Math.atan2(faceDir.x, -faceDir.z) * (180 / Math.PI) * (-stanceSign);
+        }
+
+        const fps = session.fps || 22;
+        for (let i = 0; i < total; i++) {
+          const i0 = Math.max(0, i - 1), i1 = Math.min(total - 1, i + 1);
+          const dt = Math.max(0.016, (i1 - i0) / fps);
+          const m0 = frames[i0].pose3D.mallet, m1 = frames[i1].pose3D.mallet;
+          const h0 = frames[i0].pose3D.handMid, h1 = frames[i1].pose3D.handMid;
+          frames[i].clubSpeed = Math.hypot(m1.x - m0.x, m1.y - m0.y, m1.z - m0.z) / dt;
+          frames[i].handSpeed = Math.hypot(h1.x - h0.x, h1.y - h0.y, h1.z - h0.z) / dt;
+        }
+
+        computeProBiomechanics(session);
+      }
+
+      // =========================================================================
+      // 5. PRO BIOMECHANICS & WOODBALL AI DIAGNOSIS
+      // =========================================================================
+      function computeProBiomechanics(session) {
+        const frames = session.frames, kf = session.keyframes, total = frames.length;
+        const isGate = session.shotType === 'gate';
+        const idxA = clamp(kf.address, 0, total - 1);
+        const idxTk = clamp((typeof kf.takeaway === 'number') ? kf.takeaway : Math.round((idxA + kf.top) * 0.5), 0, total - 1);
+        const idxT = clamp(kf.top, 0, total - 1);
+        const idxI = clamp(kf.impact, 0, total - 1);
+        const pA = frames[idxA].pose3D, pTk = frames[idxTk].pose3D, pI = frames[idxI].pose3D;
+
+        let peakXF = 0, peakSh = 0, peakHip = 0;
+        for (let i = idxA; i <= idxI; i++) {
+          const xf = Math.abs(frames[i].shoulderYawDeg - frames[i].hipYawDeg);
+          if (xf > peakXF) { peakXF = xf; peakSh = Math.abs(frames[i].shoulderYawDeg); peakHip = Math.abs(frames[i].hipYawDeg); }
+        }
+        const xfRating = isGate
+          ? (peakXF <= 22 ? '理想鐘擺鎖定' : '轉體略大')
+          : (peakXF >= 32 ? '職業級爆發力' : (peakXF >= 20 ? '良好扭力' : '肩髖分離不足'));
+
+        const addrLie = session.addressLieDeg || 56;
+        const uImp = new THREE.Vector3(pI.handMid.x - pI.mallet.x, pI.handMid.y - pI.mallet.y, pI.handMid.z - pI.mallet.z).normalize();
+        const impPlaneDeg = Math.atan2(Math.abs(uImp.y), Math.max(0.05, Math.abs(uImp.x))) * (180 / Math.PI);
+        const planeDiff = impPlaneDeg - addrLie;
+        const planeDev = planeDiff > 5 ? '略陡 (Over-the-Top)' : (planeDiff < -5 ? '略扁 (Under-Plane)' : '準確在平面 (On-Plane)');
+
+        let minW = 180;
+        for (let i = idxA; i <= idxI; i++) if (frames[i].wristAngleDeg < minW) minW = frames[i].wristAngleDeg;
+        const midW = frames[Math.round((idxT + idxI) * 0.5)].wristAngleDeg;
+        const impW = frames[idxI].wristAngleDeg;
+        let wristStatus = '擊球點精準釋放';
+        if (isGate) wristStatus = (impW - minW) < 16 ? '鎖腕穩定 (理想)' : '手腕晃動過大';
+        else if (midW - minW > (impW - minW) * 0.72) wristStatus = '提早釋放 (Casting)';
+
+        let headDrift = 0, maxSway = 0;
+        const hipA = (pA.lHip.z + pA.rHip.z) * 0.5;
+        for (let i = idxA; i <= idxI; i++) {
+          const h = frames[i].pose3D.head;
+          headDrift = Math.max(headDrift, Math.hypot(h.x - pA.head.x, h.y - pA.head.y, h.z - pA.head.z) * 100);
+          const hipZ = (frames[i].pose3D.lHip.z + frames[i].pose3D.rHip.z) * 0.5;
+          maxSway = Math.max(maxSway, Math.abs(hipZ - hipA) * 100);
+        }
+
+        const tempoRatio = Math.max(1, idxT - idxA) / Math.max(1, idxI - idxT);
+        let peakIdx = idxI, peakSpd = 0;
+        for (let i = idxT; i < total; i++) if (frames[i].clubSpeed > peakSpd) { peakSpd = frames[i].clubSpeed; peakIdx = i; }
+        const peakDiff = peakIdx - idxI;
+        const peakLbl = Math.abs(peakDiff) <= 2 ? '最高速同步擊球' : (peakDiff < 0 ? '提早 ' + Math.abs(peakDiff) + ' 格減速' : '延後 ' + peakDiff + ' 格達峰');
+
+        const preM = frames[Math.max(0, idxI - 2)].pose3D.mallet;
+        const postM = frames[Math.min(total - 1, idxI + 2)].pose3D.mallet;
+        const dir = session.handedness === 'right' ? 1 : -1;
+        const pathDeg = Math.atan2((postM.x - preM.x) * dir, Math.max(0.05, preM.z - postM.z)) * (180 / Math.PI);
+        const pathLabel = pathDeg > 2.5 ? '由內向外 (In-to-Out)' : (pathDeg < -2.5 ? '由外向內 (Out-to-In)' : '標準直線 (Square)');
+
+        const impactFaceDeg = frames[idxI].faceAngleDeg || 0;
+        const faceLabel = impactFaceDeg > 3 ? '桿面微開 (Open)' : (impactFaceDeg < -3 ? '桿面微閉 (Closed)' : '方正對準球門');
+
+        let score = 95;
+        const diags = [], drills = [];
+        // Takeaway path check (mallet lateral drift from Address to Takeaway)
+        const tkLatCm = (pTk.mallet.x - pA.mallet.x) * (session.handedness === 'right' ? 1 : -1) * 100;
+        if (tkLatCm < -8) {
+          diags.push({ type: 'warn', text: '起桿階段 (Takeaway) 桿頭過早拉向身後內側（內偏 ' + Math.abs(tkLatCm).toFixed(1) + ' cm），容易導致上桿平面過扁。' });
+        } else if (tkLatCm > 8) {
+          diags.push({ type: 'warn', text: '起桿階段 (Takeaway) 桿頭向外側推出（外偏 ' + tkLatCm.toFixed(1) + ' cm），下桿易出現由外向內 Cut 球。' });
+        } else {
+          diags.push({ type: 'good', text: '起桿階段 (Takeaway) 路徑平穩貼合目標延伸線（偏移僅 ' + Math.abs(tkLatCm).toFixed(1) + ' cm）。' });
+        }
+
+        if (Math.abs(pathDeg) > 2.5) {
+          score -= 8;
+          diags.push({ type: 'warn', text: '桿頭路徑偏離目標線（' + pathLabel + ' ' + pathDeg.toFixed(1) + '°），容易導致木球左右偏出。' });
+          drills.push({ title: '雙樽通道直推練習', steps: '喺木球兩側各放一個水樽（比桿頭闊 3cm），反覆練習沿目標線穩定穿過通道。' });
+        } else {
+          diags.push({ type: 'good', text: '桿頭路徑維持標準直線（' + pathDeg.toFixed(1) + '°），木球出球方向穩定。' });
+        }
+
+        if (wristStatus.indexOf('提早釋放') >= 0 || wristStatus.indexOf('晃動') >= 0) {
+          score -= 9;
+          diags.push({ type: 'warn', text: '手腕控制異常（' + wristStatus + '），影響擊球扎實度同距離控制。' });
+          drills.push({ title: isGate ? '雙腕鎖定鐘擺練習' : '下桿延遲釋放練習 (Lag Drill)', steps: isGate ? '只用雙肩擺動帶動木球桿，全程鎖定手腕角度不翻腕。' : '下桿至腰部高度前保持手腕夾角，經過前腳大腿先順勢釋放。' });
+        } else {
+          diags.push({ type: 'good', text: '手腕釋放時機表現優秀（' + wristStatus + '）。' });
+        }
+
+        if (headDrift > (isGate ? 4.0 : 6.0)) {
+          score -= 8;
+          diags.push({ type: 'warn', text: '頭部偏移達 ' + headDrift.toFixed(1) + ' cm，擊球前有抬頭或身體起伏傾向。' });
+          drills.push({ title: '胸骨鎖球練習', steps: '擊球後保持頭部望住原球位 1 秒，聽完擊球聲先抬頭望球道。' });
+        } else {
+          diags.push({ type: 'good', text: '頭部同核心軸心相當穩定（偏移 ' + headDrift.toFixed(1) + ' cm，Sway ' + maxSway.toFixed(1) + ' cm）。' });
+        }
+
+        if (drills.length === 0) {
+          drills.push({ title: '低平延伸送桿練習', steps: '擊球後讓黑膠擊球面貼草向前延伸 30cm，進一步提升木球滾動直進性。' });
+        }
+
+        session.metrics = {
+          peakXF, peakSh, peakHip, xfRating,
+          addrLie, impPlaneDeg, planeDev,
+          minW, wristStatus, headDrift, maxSway,
+          tempoRatio, peakSpd, peakLbl,
+          pathDeg, pathLabel, impactFaceDeg, faceLabel,
+          score: clamp(Math.round(score), 50, 99),
+          diags, drills: drills.slice(0, 3)
+        };
+      }
+
+      // =========================================================================
+      // 6. STEP 2 CANVAS: ULTRA-THIN HOLLOW CROSSHAIR, ZOOM/PAN & 3X LOUPE
+      // =========================================================================
+      let s2Canvas, s2Ctx, s2LoupeCanvas, s2LoupeCtx;
+
+      function computeBaseRect(cw, ch, aspect) {
+        let w = cw, h = w / aspect;
+        if (h > ch) { h = ch; w = h * aspect; }
+        return { baseX: (cw - w) * 0.5, baseY: (ch - h) * 0.5, baseW: w, baseH: h };
+      }
+
+      function resetStep2View() {
+        state.view.zoom = 1; state.view.panX = 0; state.view.panY = 0;
+        const lbl = document.getElementById('s2-zoom-lbl');
+        if (lbl) lbl.textContent = '100%';
+      }
+
+      function normToScreen(nx, ny) {
+        const v = state.view;
+        return { x: (v.baseX + nx * v.baseW) * v.zoom + v.panX, y: (v.baseY + ny * v.baseH) * v.zoom + v.panY };
+      }
+
+      function screenToNorm(sx, sy) {
+        const v = state.view;
+        return {
+          x: clamp(((sx - v.panX) / v.zoom - v.baseX) / v.baseW, 0.005, 0.995),
+          y: clamp(((sy - v.panY) / v.zoom - v.baseY) / v.baseH, 0.005, 0.995)
+        };
+      }
+
+      function applyZoomAt(newZoom, ax, ay) {
+        const v = state.view;
+        const cz = clamp(newZoom, 1.0, 6.0);
+        const wx = (ax - v.panX) / v.zoom, wy = (ay - v.panY) / v.zoom;
+        v.zoom = cz; v.panX = ax - wx * cz; v.panY = ay - wy * cz;
+        if (v.zoom <= 1.001) { v.zoom = 1; v.panX = 0; v.panY = 0; }
+        document.getElementById('s2-zoom-lbl').textContent = Math.round(v.zoom * 100) + '%';
+        renderStep2();
+      }
+
+      function drawPrecision2DOverlay(ctx, f, bx, by, bw, bh, zoom, hoverKey, dragKey, showAllBody) {
+        const invZ = 1 / zoom;
+        const toXY = (pt) => ({ x: bx + pt.x * bw, y: by + pt.y * bh });
+        ctx.save();
+
+        // 1px semi-transparent cyan skeleton
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.lineWidth = 1.0 * invZ;
+        BONES.forEach(([a, b]) => {
+          const pa = toXY(f.pts2D[a]), pb = toXY(f.pts2D[b]);
+          ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+        });
+        const shM = {
+          x: (toXY(f.pts2D.lShoulder).x + toXY(f.pts2D.rShoulder).x) * 0.5,
+          y: (toXY(f.pts2D.lShoulder).y + toXY(f.pts2D.rShoulder).y) * 0.5
+        };
+        const hd = toXY(f.pts2D.head);
+        ctx.beginPath(); ctx.moveTo(shM.x, shM.y); ctx.lineTo(hd.x, hd.y); ctx.stroke();
+
+        // Thin orange dashed shaft line ONLY
+        const wrM = {
+          x: (toXY(f.pts2D.lWrist).x + toXY(f.pts2D.rWrist).x) * 0.5,
+          y: (toXY(f.pts2D.lWrist).y + toXY(f.pts2D.rWrist).y) * 0.5
+        };
+        const mal = toXY(f.pts2D.mallet);
+        ctx.strokeStyle = 'rgba(255, 107, 0, 0.9)';
+        ctx.lineWidth = 1.2 * invZ;
+        ctx.setLineDash([4 * invZ, 4 * invZ]);
+        ctx.beginPath(); ctx.moveTo(wrM.x, wrM.y); ctx.lineTo(mal.x, mal.y); ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 1.2px Hollow Circle + 2px Open-Center Crosshair
+        const keys = showAllBody ? JOINTS : ['mallet'];
+        keys.forEach(k => {
+          const p = toXY(f.pts2D[k]);
+          const col = (k === dragKey || k === hoverKey) ? '#facc15' : JOINT_META[k].color;
+          const r = (k === 'mallet' ? 8.5 : 5.5) * invZ;
+          const gap = 2.0 * invZ;
+          const arm = (k === 'mallet' ? 6.5 : 4.5) * invZ;
+
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.2 * invZ;
+          ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(p.x - arm, p.y); ctx.lineTo(p.x - gap, p.y);
+          ctx.moveTo(p.x + gap, p.y); ctx.lineTo(p.x + arm, p.y);
+          ctx.moveTo(p.x, p.y - arm); ctx.lineTo(p.x, p.y - gap);
+          ctx.moveTo(p.x, p.y + gap); ctx.lineTo(p.x, p.y + arm);
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+
+      function renderLoupe(f, normPt, jointKey) {
+        const box = document.getElementById('s2-loupe-box');
+        if (!f || !f.canvas || !normPt) { box.style.display = 'none'; return; }
+        box.style.display = 'block';
+        document.getElementById('s2-loupe-lbl').textContent = '3x · ' + JOINT_META[jointKey].name;
+        const lw = 132, lh = 132;
+        const srcW = lw / 3, srcH = lh / 3;
+        const sx = normPt.x * f.canvas.width - srcW * 0.5;
+        const sy = normPt.y * f.canvas.height - srcH * 0.5;
+        s2LoupeCtx.clearRect(0, 0, lw, lh);
+        s2LoupeCtx.fillStyle = '#04060a';
+        s2LoupeCtx.fillRect(0, 0, lw, lh);
+        s2LoupeCtx.drawImage(f.canvas, sx, sy, srcW, srcH, 0, 0, lw, lh);
+
+        // Open-center crosshair in loupe
+        const cx = lw * 0.5, cy = lh * 0.5;
+        s2LoupeCtx.strokeStyle = '#facc15';
+        s2LoupeCtx.lineWidth = 1.2;
+        s2LoupeCtx.beginPath();
+        s2LoupeCtx.moveTo(cx - 14, cy); s2LoupeCtx.lineTo(cx - 3, cy);
+        s2LoupeCtx.moveTo(cx + 3, cy); s2LoupeCtx.lineTo(cx + 14, cy);
+        s2LoupeCtx.moveTo(cx, cy - 14); s2LoupeCtx.lineTo(cx, cy - 3);
+        s2LoupeCtx.moveTo(cx, cy + 3); s2LoupeCtx.lineTo(cx, cy + 14);
+        s2LoupeCtx.stroke();
+      }
+
+      function renderStep2() {
+        if (!state.session) return;
+        const stage = document.getElementById('s2-stage');
+        const cw = Math.max(260, stage.clientWidth), ch = Math.max(260, stage.clientHeight);
+        if (s2Canvas.width !== cw || s2Canvas.height !== ch) { s2Canvas.width = cw; s2Canvas.height = ch; }
+
+        const total = state.session.frames.length;
+        const idx = clamp(state.currentFrame, 0, total - 1);
+        const f = state.session.frames[idx];
+        const base = computeBaseRect(cw, ch, state.session.aspect);
+        Object.assign(state.view, base);
+
+        s2Ctx.clearRect(0, 0, cw, ch);
+        s2Ctx.save();
+        s2Ctx.translate(state.view.panX, state.view.panY);
+        s2Ctx.scale(state.view.zoom, state.view.zoom);
+        if (f.canvas) s2Ctx.drawImage(f.canvas, base.baseX, base.baseY, base.baseW, base.baseH);
+        drawPrecision2DOverlay(
+          s2Ctx, f, base.baseX, base.baseY, base.baseW, base.baseH,
+          state.view.zoom, state.hoverJoint, state.draggingJoint, !state.lockBody
+        );
+        s2Ctx.restore();
+
+        document.getElementById('s2-frame-num').textContent = idx + 1;
+        document.getElementById('s2-frame-total').textContent = total;
+        const sl = document.getElementById('s2-slider');
+        sl.max = total - 1; sl.value = idx;
+        document.getElementById('s2-edited-badge').style.display = f.edited ? 'inline' : 'none';
+        document.getElementById('s2-edited-ticks').innerHTML = state.session.frames.map((fr, i) =>
+          fr.edited ? '<span class="ed-tick" style="left:' + ((i / Math.max(1, total - 1)) * 100) + '%;"></span>' : ''
+        ).join('');
+
+        const kf = state.session.keyframes;
+        document.getElementById('kf-lbl-address').textContent = '第 ' + (kf.address + 1) + ' 格';
+        document.getElementById('kf-lbl-takeaway').textContent = '第 ' + ((typeof kf.takeaway === 'number' ? kf.takeaway : Math.round((kf.address + kf.top) * 0.5)) + 1) + ' 格';
+        document.getElementById('kf-lbl-top').textContent = '第 ' + (kf.top + 1) + ' 格';
+        document.getElementById('kf-lbl-impact').textContent = '第 ' + (kf.impact + 1) + ' 格';
+        document.getElementById('kf-lbl-finish').textContent = '第 ' + (kf.finish + 1) + ' 格';
+      }
+
+      function setupStep2Interactions() {
+        const getPtr = (e) => {
+          const r = s2Canvas.getBoundingClientRect();
+          return { x: e.clientX - r.left, y: e.clientY - r.top };
+        };
+        const findHit = (px, py) => {
+          if (!state.session) return null;
+          const f = state.session.frames[state.currentFrame];
+          const cands = state.lockBody ? ['mallet'] : JOINTS;
+          let best = null, bestD = 16;
+          cands.forEach(k => {
+            const sp = normToScreen(f.pts2D[k].x, f.pts2D[k].y);
+            const d = Math.hypot(sp.x - px, sp.y - py);
+            if (d <= bestD) { bestD = d; best = k; }
+          });
+          return best;
+        };
+
+        s2Canvas.addEventListener('wheel', (e) => {
+          if (!state.session) return;
+          e.preventDefault();
+          const pt = getPtr(e);
+          applyZoomAt(state.view.zoom * (e.deltaY < 0 ? 1.18 : 1 / 1.18), pt.x, pt.y);
+        }, { passive: false });
+
+        s2Canvas.addEventListener('pointerdown', (e) => {
+          if (!state.session) return;
+          const pt = getPtr(e);
+          const forcePan = state.toolMode === 'pan' || state.spaceDown || e.button === 1;
+          const hit = forcePan ? null : findHit(pt.x, pt.y);
+          if (hit) {
+            e.preventDefault();
+            s2Canvas.setPointerCapture(e.pointerId);
+            state.draggingJoint = hit; state.selectedJoint = hit;
+            state.playing = false; document.getElementById('s2-play').textContent = '▶ 播放';
+            const f = state.session.frames[state.currentFrame];
+            renderLoupe(f, f.pts2D[hit], hit);
+            renderStep2();
+          } else {
+            e.preventDefault();
+            s2Canvas.setPointerCapture(e.pointerId);
+            state.panning = true;
+            state.panStart = { x: pt.x, y: pt.y, origX: state.view.panX, origY: state.view.panY };
+            s2Canvas.style.cursor = 'grabbing';
+          }
+        });
+
+        s2Canvas.addEventListener('pointermove', (e) => {
+          if (!state.session) return;
+          const pt = getPtr(e);
+          if (state.draggingJoint) {
+            e.preventDefault();
+            const norm = screenToNorm(pt.x, pt.y);
+            const f = state.session.frames[state.currentFrame];
+            f.pts2D[state.draggingJoint] = norm;
+            if (state.draggingJoint === 'mallet') f.edited = true;
+            else f.editedBody = true;
+            renderLoupe(f, norm, state.draggingJoint);
+            renderStep2();
+          } else if (state.panning) {
+            e.preventDefault();
+            state.view.panX = state.panStart.origX + (pt.x - state.panStart.x);
+            state.view.panY = state.panStart.origY + (pt.y - state.panStart.y);
+            renderStep2();
+          } else {
+            const forcePan = state.toolMode === 'pan' || state.spaceDown;
+            const hov = forcePan ? null : findHit(pt.x, pt.y);
+            if (hov !== state.hoverJoint) { state.hoverJoint = hov; renderStep2(); }
+            s2Canvas.style.cursor = forcePan ? 'grab' : (hov ? 'move' : 'crosshair');
+          }
+        });
+
+        const endPtr = (e) => {
+          if (state.draggingJoint) {
+            try { s2Canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+            state.draggingJoint = null;
+            document.getElementById('s2-loupe-box').style.display = 'none';
+            rebuildAll3DFrom2D(state.session);
+            renderStep2();
+          }
+          if (state.panning) {
+            try { s2Canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+            state.panning = false;
+            s2Canvas.style.cursor = state.toolMode === 'pan' ? 'grab' : 'crosshair';
+          }
+        };
+        s2Canvas.addEventListener('pointerup', endPtr);
+        s2Canvas.addEventListener('pointercancel', endPtr);
+      }
+
+      // =========================================================================
+      // 7. STEP 3: THREE.JS r128 SCENE, LATHE BOTTLE MALLET & NATIVE ORBIT
+      // =========================================================================
+      let scene, camera, renderer;
+      let avatarGroup, malletGroup, faceAimLaser;
+      let clubPathGroup, handPathGroup, gateGroup, swingPlaneMesh, ghostGroup;
+      let shBarMesh, hipBarMesh;
+      const jointMeshes = {}, boneMeshes = [];
+
+      const camCtrl = {
+        target: new THREE.Vector3(0, 0.85, -0.1),
+        radius: 3.1, theta: 0.0, phi: 1.32,
+        isDown: false, mode: 'orbit', lastX: 0, lastY: 0, pinchDist: 0
+      };
+
+      // Authentic Bottle-Shaped Woodball Mallet via THREE.LatheGeometry:
+      // Local -Z = wider front BLACK RUBBER STRIKING FACE (桿頭) + silver collar + white line
+      // Local +Z = tapered narrow wooden bottle neck (桿尾)
+      function buildWoodballMalletMesh(opacity) {
+        const grp = new THREE.Group();
+        const isGhost = opacity < 1.0;
+        const mp = isGhost ? { transparent: true, opacity } : {};
+        const isWhiteSkin = state.malletSkin === 'white';
+
+        const shaftMat  = new THREE.MeshStandardMaterial({ color: isWhiteSkin ? 0xf8fafc : 0xe2e8f0, metalness: 0.25, roughness: 0.35, ...mp });
+        const gripMat   = new THREE.MeshStandardMaterial({ color: isWhiteSkin ? 0xdc2626 : 0x1e293b, roughness: 0.85, ...mp });
+        const woodMat   = new THREE.MeshStandardMaterial({ color: isWhiteSkin ? 0xf1f5f9 : 0xb45309, roughness: 0.34, metalness: isWhiteSkin ? 0.1 : 0.05, ...mp });
+        const rubberMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.88, ...mp });
+        const ringMat   = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.6, roughness: 0.25, ...mp });
+        const stripeMat = new THREE.MeshBasicMaterial({ color: isWhiteSkin ? 0x0f172a : 0xffffff, ...mp });
+
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.012, BONE_L.MALLET, 12), shaftMat);
+        shaft.position.y = BONE_L.MALLET * 0.5;
+        grp.add(shaft);
+
+        const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.0135, 0.0125, 0.25, 12), gripMat);
+        grip.position.y = BONE_L.MALLET - 0.125;
+        grp.add(grip);
+
+        // Metallic T-hosel collar
+        const hosel = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.015, 0.017, 0.045, 14),
+          new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.25, ...mp })
+        );
+        hosel.position.y = 0.048;
+        grp.add(hosel);
+
+        const woodPts = [
+          new THREE.Vector2(0.001, -0.102),
+          new THREE.Vector2(0.037, -0.102),
+          new THREE.Vector2(0.038, -0.020),
+          new THREE.Vector2(0.027,  0.045),
+          new THREE.Vector2(0.015,  0.118),
+          new THREE.Vector2(0.001,  0.118)
+        ];
+        const woodGeo = new THREE.LatheGeometry(woodPts, 20);
+        woodGeo.rotateX(Math.PI / 2);
+        grp.add(new THREE.Mesh(woodGeo, woodMat));
+
+        // High-contrast collar ring separating bottle body & black rubber striking cap
+        const collarPts = [
+          new THREE.Vector2(0.036, -0.106),
+          new THREE.Vector2(0.039, -0.106),
+          new THREE.Vector2(0.039, -0.098),
+          new THREE.Vector2(0.036, -0.098)
+        ];
+        const collarGeo = new THREE.LatheGeometry(collarPts, 20);
+        collarGeo.rotateX(Math.PI / 2);
+        grp.add(new THREE.Mesh(collarGeo, ringMat));
+
+        // Black rubber striking cap at Local -Z
+        const padPts = [
+          new THREE.Vector2(0.001, -0.132),
+          new THREE.Vector2(0.035, -0.130),
+          new THREE.Vector2(0.0385, -0.106),
+          new THREE.Vector2(0.001, -0.106)
+        ];
+        const padGeo = new THREE.LatheGeometry(padPts, 20);
+        padGeo.rotateX(Math.PI / 2);
+        grp.add(new THREE.Mesh(padGeo, rubberMat));
+
+        // Alignment stripe on top of front barrel
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.004, 0.095), stripeMat);
+        stripe.position.set(0, 0.039, -0.052);
+        grp.add(stripe);
+
+        return grp;
+      }
+
+      function rebuildMainMalletMesh() {
+        if (!scene || !malletGroup) return;
+        const pos = malletGroup.position.clone();
+        const quat = malletGroup.quaternion.clone();
+        scene.remove(malletGroup);
+        malletGroup.traverse(obj => {
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) obj.material.dispose();
+        });
+        malletGroup = buildWoodballMalletMesh(1.0);
+        malletGroup.add(faceAimLaser);
+        faceAimLaser.visible = state.sceneFlags.laser;
+        malletGroup.position.copy(pos);
+        malletGroup.quaternion.copy(quat);
+        scene.add(malletGroup);
+      }
+
+      function updateCameraFromSpherical() {
+        if (!camera) return;
+        camCtrl.phi = clamp(camCtrl.phi, 0.12, Math.PI * 0.49);
+        camCtrl.radius = clamp(camCtrl.radius, 0.9, 8.0);
+        const sinP = Math.sin(camCtrl.phi);
+        camera.position.set(
+          camCtrl.target.x + camCtrl.radius * sinP * Math.sin(camCtrl.theta),
+          camCtrl.target.y + camCtrl.radius * Math.cos(camCtrl.phi),
+          camCtrl.target.z + camCtrl.radius * sinP * Math.cos(camCtrl.theta)
+        );
+        camera.lookAt(camCtrl.target);
+      }
+
+      function set3DCamPreset(preset) {
+        state.activeCam = preset;
+        document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', b.dataset.cam === preset));
+        const stanceSign = state.session && state.session.handedness === 'left' ? 1 : -1;
+        let eff = preset;
+        if (preset === 'match' && state.session) eff = state.session.cameraAngle === 'face_on' ? 'face_on' : 'dtl';
+        camCtrl.target.set(0.0, 0.82, -0.1);
+        if (eff === 'dtl') { camCtrl.theta = 0.0; camCtrl.phi = 1.34; camCtrl.radius = 3.15; }
+        else if (eff === 'face_on') { camCtrl.theta = Math.PI * 0.5 * (-stanceSign); camCtrl.phi = 1.34; camCtrl.radius = 3.15; }
+        else if (eff === 'top') { camCtrl.theta = 0.0; camCtrl.phi = 0.14; camCtrl.radius = 3.6; }
+        else if (eff === 'free') { camCtrl.theta = 0.55 * (-stanceSign); camCtrl.phi = 1.18; camCtrl.radius = 3.1; }
+        updateCameraFromSpherical();
+      }
+
+      function initThreeJS() {
+        if (typeof THREE === 'undefined') {
+          showToast('Three.js 載入失敗，請檢查網絡連線');
+          return;
+        }
+        const container = document.getElementById('s3-3d-box');
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050811);
+        scene.fog = new THREE.Fog(0x050811, 9, 22);
+
+        camera = new THREE.PerspectiveCamera(44, Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight), 0.05, 45);
+        renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight));
+        container.appendChild(renderer.domElement);
+
+        scene.add(new THREE.AmbientLight(0xdbeafe, 0.8));
+        const dirL = new THREE.DirectionalLight(0xffffff, 0.95);
+        dirL.position.set(2.5, 5.5, 3);
+        scene.add(dirL);
+        const rimL = new THREE.DirectionalLight(0x00e5ff, 0.45);
+        rimL.position.set(-3, 2.5, -3);
+        scene.add(rimL);
+
+        scene.add(new THREE.GridHelper(12, 24, 0x1e3a5f, 0x0f172a));
+
+        // Woodball Target Ball, Line & Gate (-Z)
+        gateGroup = new THREE.Group();
+        scene.add(gateGroup);
+        const tGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(0, 0.005, 1.5), new THREE.Vector3(0, 0.005, -5.2)
+        ]);
+        gateGroup.add(new THREE.Line(tGeo, new THREE.LineBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.75 })));
+
+        const ball = new THREE.Mesh(
+          new THREE.SphereGeometry(0.0475, 22, 16),
+          new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.42 })
+        );
+        ball.position.set(0, 0.0475, 0);
+        gateGroup.add(ball);
+
+        const woodMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.48 });
+        const postG = new THREE.CylinderGeometry(0.025, 0.032, 0.36, 14);
+        const pL = new THREE.Mesh(postG, woodMat); pL.position.set(-0.18, 0.18, -4.5);
+        const pR = new THREE.Mesh(postG, woodMat); pR.position.set(0.18, 0.18, -4.5);
+        const barG = new THREE.CylinderGeometry(0.012, 0.012, 0.38, 10);
+        barG.rotateZ(Math.PI / 2);
+        const bar = new THREE.Mesh(barG, new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.5 }));
+        bar.position.set(0, 0.30, -4.5);
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.03, 0.11, 16), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4 }));
+        cup.position.set(0, 0.22, -4.5);
+        gateGroup.add(pL, pR, bar, cup);
+
+        swingPlaneMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.6, 1.75),
+          new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.11, side: THREE.DoubleSide })
+        );
+        scene.add(swingPlaneMesh);
+
+        // Articulated 3D Avatar + Shoulder/Hip X-Factor Bars
+        avatarGroup = new THREE.Group();
+        scene.add(avatarGroup);
+        const jMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35, metalness: 0.2 });
+        const headMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+        const bMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.45, metalness: 0.25 });
+
+        BODY_JOINTS.forEach(k => {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(k === 'head' ? 0.095 : 0.034, 14, 12), k === 'head' ? headMat : jMat);
+          avatarGroup.add(m); jointMeshes[k] = m;
+        });
+        BONES.forEach(([a, b]) => {
+          const m = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 10), bMat);
+          avatarGroup.add(m); boneMeshes.push({ mesh: m, a, b });
+        });
+
+        shBarMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.72, 10), new THREE.MeshBasicMaterial({ color: 0x00e5ff }));
+        hipBarMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.58, 10), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+        scene.add(shBarMesh, hipBarMesh);
+
+        // Main Mallet + Emerald Face Aim Arrow pointing along Local -Z
+        malletGroup = buildWoodballMalletMesh(1.0);
+        faceAimLaser = new THREE.Group();
+        const lMat = new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.94 });
+        const lShaftG = new THREE.CylinderGeometry(0.0045, 0.0045, 0.46, 8);
+        lShaftG.rotateX(Math.PI / 2);
+        const lShaft = new THREE.Mesh(lShaftG, lMat); lShaft.position.z = -0.36;
+        const lTipG = new THREE.ConeGeometry(0.016, 0.055, 10);
+        lTipG.rotateX(-Math.PI / 2);
+        const lTip = new THREE.Mesh(lTipG, lMat); lTip.position.z = -0.60;
+        faceAimLaser.add(lShaft, lTip);
+        malletGroup.add(faceAimLaser);
+        scene.add(malletGroup);
+
+        clubPathGroup = new THREE.Group();
+        handPathGroup = new THREE.Group();
+        ghostGroup = new THREE.Group();
+        scene.add(clubPathGroup, handPathGroup, ghostGroup);
+
+        // Native Mouse & Touch Controls
+        const dom = renderer.domElement;
+        dom.addEventListener('contextmenu', e => e.preventDefault());
+        dom.addEventListener('mousedown', e => {
+          camCtrl.isDown = true;
+          camCtrl.mode = (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit';
+          camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+        });
+        window.addEventListener('mousemove', e => {
+          if (!camCtrl.isDown) return;
+          const dx = e.clientX - camCtrl.lastX, dy = e.clientY - camCtrl.lastY;
+          camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+          if (camCtrl.mode === 'orbit') { camCtrl.theta -= dx * 0.008; camCtrl.phi -= dy * 0.008; }
+          else { camCtrl.target.y += dy * 0.004; camCtrl.target.x -= dx * 0.004; }
+          updateCameraFromSpherical();
+        });
+        window.addEventListener('mouseup', () => { camCtrl.isDown = false; });
+        dom.addEventListener('wheel', e => {
+          e.preventDefault(); camCtrl.radius += e.deltaY * 0.0025; updateCameraFromSpherical();
+        }, { passive: false });
+
+        dom.addEventListener('touchstart', e => {
+          if (e.touches.length === 1) {
+            camCtrl.isDown = true; camCtrl.mode = 'orbit';
+            camCtrl.lastX = e.touches[0].clientX; camCtrl.lastY = e.touches[0].clientY;
+          } else if (e.touches.length === 2) {
+            camCtrl.isDown = false;
+            camCtrl.pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+          }
+        }, { passive: true });
+        dom.addEventListener('touchmove', e => {
+          if (e.touches.length === 1 && camCtrl.isDown) {
+            e.preventDefault();
+            const dx = e.touches[0].clientX - camCtrl.lastX, dy = e.touches[0].clientY - camCtrl.lastY;
+            camCtrl.lastX = e.touches[0].clientX; camCtrl.lastY = e.touches[0].clientY;
+            camCtrl.theta -= dx * 0.009; camCtrl.phi -= dy * 0.009;
+            updateCameraFromSpherical();
+          } else if (e.touches.length === 2) {
+            e.preventDefault();
+            const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+            camCtrl.radius -= (d - camCtrl.pinchDist) * 0.008;
+            camCtrl.pinchDist = d; updateCameraFromSpherical();
+          }
+        }, { passive: false });
+        dom.addEventListener('touchend', () => { camCtrl.isDown = false; });
+      }
+
+      function resize3D() {
+        const box = document.getElementById('s3-3d-box');
+        if (!renderer || !camera || !box || box.clientWidth === 0) return;
+        camera.aspect = box.clientWidth / Math.max(1, box.clientHeight);
+        camera.updateProjectionMatrix();
+        renderer.setSize(box.clientWidth, box.clientHeight);
+        drawStep3Overlay3D();
+      }
+
+      function clearGroup(g) {
+        while (g.children.length > 0) {
+          const c = g.children[0];
+          g.remove(c);
+          if (c.traverse) {
+            c.traverse(obj => {
+              if (obj.geometry) obj.geometry.dispose();
+              if (obj.material) obj.material.dispose();
+            });
+          }
+        }
+      }
+
+      function speedToColor(norm) {
+        const c = new THREE.Color();
+        c.setHSL(lerp(0.58, 0.02, clamp(norm, 0, 1)), 0.95, 0.54);
+        return c;
+      }
+
+      function buildStyledPath(group, pts, speeds, maxSpd, style) {
+        clearGroup(group);
+        if (!style.show || pts.length < 2) return;
+        const radius = 0.003 + style.thick * 0.0018;
+
+        if (style.fmt === 'dotted') {
+          const spG = new THREE.SphereGeometry(radius * 1.45, 8, 6);
+          pts.forEach((p, idx) => {
+            const col = style.grad ? speedToColor(speeds[idx] / Math.max(0.1, maxSpd)) : new THREE.Color(style.color);
+            const m = new THREE.Mesh(spG, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: style.opacity }));
+            m.position.copy(p); group.add(m);
+          });
+          return;
+        }
+        if (style.fmt === 'dashed') {
+          const up = new THREE.Vector3(0, 1, 0);
+          for (let i = 0; i < pts.length - 1; i += 2) {
+            const a = pts[i], b = pts[i + 1];
+            const d = new THREE.Vector3().subVectors(b, a);
+            const len = d.length();
+            if (len < 0.001) continue;
+            const col = style.grad ? speedToColor(speeds[i] / Math.max(0.1, maxSpd)) : new THREE.Color(style.color);
+            const seg = new THREE.Mesh(
+              new THREE.CylinderGeometry(radius, radius, len * 0.85, 6),
+              new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: style.opacity })
+            );
+            seg.position.copy(a).addScaledVector(d, 0.5);
+            seg.quaternion.setFromUnitVectors(up, d.normalize());
+            group.add(seg);
+          }
+          return;
+        }
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const segs = Math.max(24, pts.length * 3);
+        const tubeGeo = new THREE.TubeGeometry(curve, segs, radius, 8, false);
+        if (style.grad) {
+          const posAttr = tubeGeo.attributes.position;
+          const colors = new Float32Array(posAttr.count * 3);
+          for (let v = 0; v < posAttr.count; v++) {
+            const segIdx = Math.floor(v / 9);
+            const fIdx = clamp(Math.round((segIdx / segs) * (speeds.length - 1)), 0, speeds.length - 1);
+            const col = speedToColor(speeds[fIdx] / Math.max(0.1, maxSpd));
+            colors[v * 3] = col.r; colors[v * 3 + 1] = col.g; colors[v * 3 + 2] = col.b;
+          }
+          tubeGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+          group.add(new THREE.Mesh(tubeGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: style.opacity })));
+        } else {
+          group.add(new THREE.Mesh(tubeGeo, new THREE.MeshBasicMaterial({ color: style.color, transparent: true, opacity: style.opacity })));
+        }
+      }
+
+      function rebuild3DPaths() {
+        if (!state.session || !clubPathGroup) return;
+        const frames = state.session.frames;
+        let maxSpd = 0.1;
+        frames.forEach(f => { if (f.clubSpeed > maxSpd) maxSpd = f.clubSpeed; });
+
+        const getSliceBounds = (rangeMode) => {
+          if (rangeMode === 'full') return [0, frames.length];
+          if (rangeMode === 'trailing') return [Math.max(0, state.currentFrame - 12), state.currentFrame + 1];
+          // 'progressive': frame 0 has no line yet; draws progressively from 0..currentFrame
+          return [0, state.currentFrame === 0 ? 0 : state.currentFrame + 1];
+        };
+
+        const [cStart, cEnd] = getSliceBounds(state.pathStyle.club.range);
+        const [hStart, hEnd] = getSliceBounds(state.pathStyle.hand.range);
+
+        buildStyledPath(
+          clubPathGroup,
+          frames.slice(cStart, cEnd).map(f => new THREE.Vector3(f.pose3D.mallet.x, f.pose3D.mallet.y, f.pose3D.mallet.z)),
+          frames.slice(cStart, cEnd).map(f => f.clubSpeed),
+          maxSpd, state.pathStyle.club
+        );
+        buildStyledPath(
+          handPathGroup,
+          frames.slice(hStart, hEnd).map(f => new THREE.Vector3(f.pose3D.handMid.x, f.pose3D.handMid.y, f.pose3D.handMid.z)),
+          frames.slice(hStart, hEnd).map(f => f.handSpeed),
+          maxSpd, state.pathStyle.hand
+        );
+
+        document.getElementById('leg-club').style.background = state.pathStyle.club.color;
+        document.getElementById('leg-hand').style.background = state.pathStyle.hand.color;
+
+        const stanceSign = state.session.handedness === 'right' ? -1 : 1;
+        const lieRad = (state.session.addressLieDeg || 56) * (Math.PI / 180);
+        swingPlaneMesh.rotation.set(0, Math.PI / 2, 0);
+        swingPlaneMesh.rotateX((Math.PI / 2 - lieRad) * stanceSign);
+        swingPlaneMesh.position.set(Math.cos(lieRad) * 0.72 * stanceSign, Math.sin(lieRad) * 0.72, 0);
+
+        clearGroup(ghostGroup);
+        if (state.sceneFlags.ghost) {
+          const imp = state.session.keyframes.impact;
+          [-6, -4, -2, 0, 2, 4, 6].forEach(off => {
+            const f = frames[clamp(imp + off, 0, frames.length - 1)];
+            const gMallet = buildWoodballMalletMesh(off === 0 ? 0.38 : 0.22);
+            gMallet.position.set(f.pose3D.mallet.x, f.pose3D.mallet.y, f.pose3D.mallet.z);
+            if (f.malletQuat) gMallet.quaternion.copy(f.malletQuat);
+            ghostGroup.add(gMallet);
+          });
+        }
+      }
+
+      // =========================================================================
+      // 8. SELF-ANALYSIS DRAWING TOOLS (AUTO-STRAIGHTEN) & 3-CURVE CHART
+      // =========================================================================
+      let s3Canvas2D, s3Canvas3DDraw, velCanvas, velCtx;
+
+      function autoStraightenStroke(pts, w, h) {
+        if (pts.length < 3) return { straightened: false, pts };
+        const p0 = { x: pts[0].x * w, y: pts[0].y * h };
+        const p1 = { x: pts[pts.length - 1].x * w, y: pts[pts.length - 1].y * h };
+        const dx = p1.x - p0.x, dy = p1.y - p0.y;
+        const len = Math.hypot(dx, dy);
+        if (len < 20) return { straightened: false, pts };
+
+        let maxDist = 0;
+        for (let i = 1; i < pts.length - 1; i++) {
+          const px = pts[i].x * w, py = pts[i].y * h;
+          const dist = Math.abs(dy * px - dx * py + p1.x * p0.y - p1.y * p0.x) / len;
+          if (dist > maxDist) maxDist = dist;
+        }
+        if (maxDist / len >= 0.14) return { straightened: false, pts };
+
+        // Snap to exact horizontal or vertical if within +-4 degrees
+        let endX = pts[pts.length - 1].x, endY = pts[pts.length - 1].y;
+        const angDeg = Math.abs(Math.atan2(dy, dx) * (180 / Math.PI));
+        if (angDeg <= 4 || Math.abs(angDeg - 180) <= 4) endY = pts[0].y;
+        else if (Math.abs(angDeg - 90) <= 4) endX = pts[0].x;
+
+        return { straightened: true, pts: [pts[0], { x: endX, y: endY }] };
+      }
+
+      function drawV1Shapes(ctx, w, h, shapes, draft) {
+        if (!state.v1.visible) return;
+        const list = draft ? [...shapes, draft] : shapes;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        list.forEach(sh => {
+          ctx.strokeStyle = sh.color;
+          ctx.fillStyle = sh.color;
+          ctx.lineWidth = sh.width || 3;
+          const pts = sh.pts.map(p => ({ x: p.x * w, y: p.y * h }));
+          if (sh.type === 'line' && pts.length === 2) {
+            ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[1].x, pts[1].y); ctx.stroke();
+          } else if ((sh.type === 'smart' || sh.type === 'freehand') && pts.length >= 2) {
+            ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+            for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+            ctx.stroke();
+          } else if (sh.type === 'circle' && pts.length === 2) {
+            const cx = (pts[0].x + pts[1].x) * 0.5, cy = (pts[0].y + pts[1].y) * 0.5;
+            const rx = Math.abs(pts[1].x - pts[0].x) * 0.5, ry = Math.abs(pts[1].y - pts[0].y) * 0.5;
+            ctx.beginPath(); ctx.ellipse(cx, cy, Math.max(2, rx), Math.max(2, ry), 0, 0, Math.PI * 2); ctx.stroke();
+          } else if (sh.type === 'angle' && pts.length >= 2) {
+            ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[1].x, pts[1].y);
+            if (pts.length === 3) ctx.lineTo(pts[2].x, pts[2].y);
+            ctx.stroke();
+            pts.forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, (sh.width || 3) * 1.1), 0, Math.PI * 2); ctx.fill(); });
+            if (pts.length === 3) {
+              const v1x = pts[0].x - pts[1].x, v1y = pts[0].y - pts[1].y;
+              const v2x = pts[2].x - pts[1].x, v2y = pts[2].y - pts[1].y;
+              const deg = Math.acos(clamp((v1x * v2x + v1y * v2y) / ((Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y)) || 1), -1, 1)) * (180 / Math.PI);
+              ctx.font = 'bold 12px monospace';
+              ctx.fillStyle = '#070b14'; ctx.fillRect(pts[1].x + 6, pts[1].y - 18, 52, 18);
+              ctx.fillStyle = sh.color; ctx.fillText(deg.toFixed(1) + '°', pts[1].x + 9, pts[1].y - 5);
+            }
+          }
+        });
+        ctx.restore();
+      }
+
+      function drawStep3Sync2D(idx) {
+        const box = s3Canvas2D.parentElement;
+        if (!state.session || !box || box.clientWidth === 0 || !state.splitView) return;
+        const base = computeBaseRect(box.clientWidth, Math.max(100, box.clientHeight - 38), state.session.aspect);
+        const w = Math.round(base.baseW), h = Math.round(base.baseH);
+        if (s3Canvas2D.width !== w || s3Canvas2D.height !== h) { s3Canvas2D.width = w; s3Canvas2D.height = h; }
+        const ctx = s3Canvas2D.getContext('2d');
+        const f = state.session.frames[idx];
+        ctx.clearRect(0, 0, w, h);
+        if (f.canvas) ctx.drawImage(f.canvas, 0, 0, w, h);
+        drawPrecision2DOverlay(ctx, f, 0, 0, w, h, 1, null, null, false);
+        drawV1Shapes(ctx, w, h, state.v1.shapes2D, state.v1.draftTarget === '2d' ? state.v1.draft : null);
+      }
+
+      function drawStep3Overlay3D() {
+        const box = document.getElementById('s3-3d-box');
+        if (!box || box.clientWidth === 0) return;
+        const w = box.clientWidth, h = box.clientHeight;
+        if (s3Canvas3DDraw.width !== w || s3Canvas3DDraw.height !== h) { s3Canvas3DDraw.width = w; s3Canvas3DDraw.height = h; }
+        const ctx = s3Canvas3DDraw.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+        drawV1Shapes(ctx, w, h, state.v1.shapes3D, state.v1.draftTarget === '3d' ? state.v1.draft : null);
+      }
+
+      function bindDrawCanvas(canvasEl, targetKey, getShapes, redrawFn) {
+        const getNorm = (e) => {
+          const r = canvasEl.getBoundingClientRect();
+          return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) };
+        };
+        canvasEl.addEventListener('pointerdown', (e) => {
+          if (state.v1.tool === 'none' || !state.session) return;
+          if (targetKey === '3d' && !state.v1.drawOn3D) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const pt = getNorm(e);
+          state.v1.draftTarget = targetKey;
+          if (state.v1.tool === 'angle') {
+            if (!state.v1.draft || state.v1.draft.type !== 'angle') {
+              state.v1.draft = { type: 'angle', color: state.v1.color, width: state.v1.width, pts: [pt] };
+            } else {
+              state.v1.draft.pts.push(pt);
+              if (state.v1.draft.pts.length === 3) {
+                getShapes().push(state.v1.draft);
+                state.v1.draft = null; state.v1.draftTarget = null;
+              }
+            }
+            redrawFn();
+          } else if (state.v1.tool === 'smart' || state.v1.tool === 'freehand') {
+            canvasEl.setPointerCapture(e.pointerId);
+            state.v1.draft = { type: state.v1.tool, color: state.v1.color, width: state.v1.width, pts: [pt] };
+            redrawFn();
+          } else {
+            canvasEl.setPointerCapture(e.pointerId);
+            state.v1.draft = { type: state.v1.tool, color: state.v1.color, width: state.v1.width, pts: [pt, pt] };
+            redrawFn();
+          }
+        });
+        canvasEl.addEventListener('pointermove', (e) => {
+          if (!state.v1.draft || state.v1.draftTarget !== targetKey || state.v1.draft.type === 'angle') return;
+          const pt = getNorm(e);
+          if (state.v1.draft.type === 'smart' || state.v1.draft.type === 'freehand') {
+            state.v1.draft.pts.push(pt);
+          } else {
+            state.v1.draft.pts[1] = pt;
+          }
+          redrawFn();
+        });
+        canvasEl.addEventListener('pointerup', (e) => {
+          if (!state.v1.draft || state.v1.draftTarget !== targetKey || state.v1.draft.type === 'angle') return;
+          try { canvasEl.releasePointerCapture(e.pointerId); } catch (_) {}
+          const finished = state.v1.draft;
+          if (finished.type === 'smart' && state.v1.autoStraighten) {
+            const res = autoStraightenStroke(finished.pts, canvasEl.width, canvasEl.height);
+            if (res.straightened) {
+              finished.type = 'line';
+              finished.pts = res.pts;
+              showToast('✨ 已自動拉直');
+            }
+          }
+          if (finished.pts.length >= 2) getShapes().push(finished);
+          state.v1.draft = null; state.v1.draftTarget = null;
+          redrawFn();
+        });
+      }
+
+      function setupV1DrawingInteractions() {
+        bindDrawCanvas(s3Canvas2D, '2d', () => state.v1.shapes2D, () => drawStep3Sync2D(state.currentFrame));
+        bindDrawCanvas(s3Canvas3DDraw, '3d', () => state.v1.shapes3D, () => drawStep3Overlay3D());
+      }
+
+      function drawKinematicChart() {
+        if (!state.session || !velCanvas) return;
+        const box = document.getElementById('vel-chart-box');
+        const w = Math.max(220, box.clientWidth), h = Math.max(90, box.clientHeight);
+        if (velCanvas.width !== w || velCanvas.height !== h) { velCanvas.width = w; velCanvas.height = h; }
+
+        const frames = state.session.frames, n = frames.length;
+        const padL = 34, padR = 32, padT = 18, padB = 20;
+        const pw = w - padL - padR, ph = h - padT - padB;
+        let maxV = 2.0;
+        frames.forEach(f => { maxV = Math.max(maxV, f.clubSpeed, f.handSpeed); });
+
+        velCtx.clearRect(0, 0, w, h);
+        velCtx.fillStyle = '#0a0e17';
+        velCtx.fillRect(0, 0, w, h);
+
+        velCtx.strokeStyle = 'rgba(148,163,184,0.14)';
+        velCtx.lineWidth = 1;
+        for (let g = 0; g <= 2; g++) {
+          const y = padT + (ph * g) / 2;
+          velCtx.beginPath(); velCtx.moveTo(padL, y); velCtx.lineTo(w - padR, y); velCtx.stroke();
+          velCtx.fillStyle = '#64748b'; velCtx.font = '9px monospace';
+          velCtx.fillText((maxV * (1 - g / 2)).toFixed(1), 4, y + 3);
+          velCtx.fillStyle = '#34d399';
+          velCtx.fillText(Math.round(180 - g * 45) + '°', w - padR + 4, y + 3);
+        }
+
+        const kf = state.session.keyframes;
+        const tkIdx = (typeof kf.takeaway === 'number') ? kf.takeaway : Math.round((kf.address + kf.top) * 0.5);
+        [
+          { k: 'address',  idx: kf.address, lbl: '準備', col: '#94a3b8' },
+          { k: 'takeaway', idx: tkIdx,      lbl: '起桿', col: '#a78bfa' },
+          { k: 'top',      idx: kf.top,     lbl: '頂點', col: '#38bdf8' },
+          { k: 'impact',   idx: kf.impact,  lbl: '擊球', col: '#f59e0b' },
+          { k: 'finish',   idx: kf.finish,  lbl: '收桿', col: '#10b981' }
+        ].forEach(it => {
+          const x = padL + (it.idx / Math.max(1, n - 1)) * pw;
+          velCtx.strokeStyle = it.col; velCtx.setLineDash([3, 3]);
+          velCtx.beginPath(); velCtx.moveTo(x, padT); velCtx.lineTo(x, h - padB); velCtx.stroke();
+          velCtx.setLineDash([]);
+          velCtx.fillStyle = it.col; velCtx.font = 'bold 9px sans-serif';
+          velCtx.fillText(it.lbl, x - 9, 12);
+        });
+
+        // Wrist Angle Curve (Emerald)
+        velCtx.beginPath();
+        frames.forEach((f, i) => {
+          const x = padL + (i / Math.max(1, n - 1)) * pw;
+          const y = padT + ph * (1 - clamp((f.wristAngleDeg - 90) / 90, 0, 1));
+          if (i === 0) velCtx.moveTo(x, y); else velCtx.lineTo(x, y);
+        });
+        velCtx.strokeStyle = '#10b981'; velCtx.lineWidth = 1.6; velCtx.setLineDash([4, 3]); velCtx.stroke();
+        velCtx.setLineDash([]);
+
+        const plotCurve = (key, color, fill) => {
+          velCtx.beginPath();
+          frames.forEach((f, i) => {
+            const x = padL + (i / Math.max(1, n - 1)) * pw;
+            const y = padT + ph * (1 - f[key] / maxV);
+            if (i === 0) velCtx.moveTo(x, y); else velCtx.lineTo(x, y);
+          });
+          velCtx.strokeStyle = color; velCtx.lineWidth = 2; velCtx.stroke();
+          velCtx.lineTo(padL + pw, padT + ph); velCtx.lineTo(padL, padT + ph); velCtx.closePath();
+          velCtx.fillStyle = fill; velCtx.fill();
+        };
+        plotCurve('handSpeed', '#00e5ff', 'rgba(0, 229, 255, 0.08)');
+        plotCurve('clubSpeed', '#ff6b00', 'rgba(255, 107, 0, 0.14)');
+
+        const px = padL + (state.currentFrame / Math.max(1, n - 1)) * pw;
+        velCtx.strokeStyle = '#ffffff'; velCtx.lineWidth = 1.6;
+        velCtx.beginPath(); velCtx.moveTo(px, padT - 4); velCtx.lineTo(px, h - padB + 4); velCtx.stroke();
+
+        velCtx.font = '10px sans-serif';
+        velCtx.fillStyle = '#ff6b00'; velCtx.fillText('● 桿頭速度', padL, h - 5);
+        velCtx.fillStyle = '#00e5ff'; velCtx.fillText('● 手部速度', padL + 72, h - 5);
+        velCtx.fillStyle = '#10b981'; velCtx.fillText('--- 手腕角度', padL + 144, h - 5);
+      }
+
+      function setupChartScrub() {
+        let down = false;
+        const scrub = (e) => {
+          if (!state.session) return;
+          const r = velCanvas.getBoundingClientRect();
+          const ratio = clamp((e.clientX - r.left - 34) / Math.max(1, r.width - 66), 0, 1);
+          state.playing = false; document.getElementById('s3-play').textContent = '▶ 播放';
+          state.currentFrame = Math.round(ratio * (state.session.frames.length - 1));
+          update3DFrame(state.currentFrame);
+        };
+        velCanvas.addEventListener('pointerdown', (e) => { down = true; velCanvas.setPointerCapture(e.pointerId); scrub(e); });
+        velCanvas.addEventListener('pointermove', (e) => { if (down) scrub(e); });
+        velCanvas.addEventListener('pointerup', (e) => { down = false; try { velCanvas.releasePointerCapture(e.pointerId); } catch (_) {} });
+      }
+
+      // =========================================================================
+      // 9. UPDATE 3D FRAME, RENDER SIDEBAR, EXPORT PNG & SAVE/LOAD JSON
+      // =========================================================================
+      function update3DFrame(idx) {
+        if (!state.session || !avatarGroup) return;
+        const frames = state.session.frames;
+        const f = frames[clamp(idx, 0, frames.length - 1)];
+        const p = f.pose3D;
+
+        BODY_JOINTS.forEach(k => { if (p[k] && jointMeshes[k]) jointMeshes[k].position.set(p[k].x, p[k].y, p[k].z); });
+        const up = new THREE.Vector3(0, 1, 0);
+        boneMeshes.forEach(({ mesh, a, b }) => {
+          const va = new THREE.Vector3(p[a].x, p[a].y, p[a].z);
+          const vb = new THREE.Vector3(p[b].x, p[b].y, p[b].z);
+          const d = new THREE.Vector3().subVectors(vb, va);
+          mesh.position.copy(va).addScaledVector(d, 0.5);
+          mesh.scale.set(1, Math.max(0.001, d.length()), 1);
+          mesh.quaternion.setFromUnitVectors(up, d.normalize());
+        });
+
+        const setBar = (bar, pa, pb) => {
+          const va = new THREE.Vector3(pa.x, pa.y, pa.z), vb = new THREE.Vector3(pb.x, pb.y, pb.z);
+          const d = new THREE.Vector3().subVectors(vb, va);
+          bar.position.copy(va).addScaledVector(d, 0.5);
+          if (d.lengthSq() > 1e-5) bar.quaternion.setFromUnitVectors(up, d.normalize());
+        };
+        setBar(shBarMesh, p.lShoulder, p.rShoulder);
+        setBar(hipBarMesh, p.lHip, p.rHip);
+
+        malletGroup.position.set(p.mallet.x, p.mallet.y, p.mallet.z);
+        if (f.malletQuat) malletGroup.quaternion.copy(f.malletQuat);
+
+        document.getElementById('hud-speed').textContent = f.clubSpeed.toFixed(1);
+        document.getElementById('hud-wrist').textContent = Math.round(f.wristAngleDeg);
+        const kf = state.session.keyframes;
+        const tkIdx = (typeof kf.takeaway === 'number') ? kf.takeaway : Math.round((kf.address + kf.top) * 0.5);
+        let phaseTxt = '揮桿中';
+        if (idx <= kf.address) phaseTxt = '準備 (Address)';
+        else if (idx < tkIdx) phaseTxt = '起桿啟動 (Takeaway)';
+        else if (idx === tkIdx) phaseTxt = '起桿檢查點 (Takeaway)';
+        else if (idx < kf.top) phaseTxt = '上桿蓄力 (Backswing)';
+        else if (idx === kf.top) phaseTxt = '上桿頂點 (Top)';
+        else if (idx < kf.impact) phaseTxt = '下桿加速 (Downswing)';
+        else if (idx === kf.impact) phaseTxt = '擊球瞬間 (Impact)';
+        else phaseTxt = '送桿收桿 (Finish)';
+        document.getElementById('hud-phase-lbl').textContent = '階段：' + phaseTxt;
+
+        document.getElementById('s3-frame-num').textContent = idx + 1;
+        document.getElementById('s3-frame-total').textContent = frames.length;
+        const sl = document.getElementById('s3-slider');
+        sl.max = frames.length - 1; sl.value = idx;
+
+        drawStep3Sync2D(idx);
+        drawStep3Overlay3D();
+        drawKinematicChart();
+        if (state.pathStyle.club.range !== 'full' || state.pathStyle.hand.range !== 'full') rebuild3DPaths();
+      }
+
+      function renderStep3UI() {
+        if (!state.session) return;
+        const s = state.session, m = s.metrics;
+        const shotTxt = s.shotType === 'gate' ? '攻門短打' : '球道長打';
+        const handTxt = s.handedness === 'left' ? '左手' : '右手';
+        const camTxt = s.cameraAngle === 'face_on' ? '正面拍' : '背後拍';
+        document.getElementById('hud-mode-title').textContent = shotTxt + ' · ' + handTxt + ' · ' + camTxt;
+        document.querySelectorAll('[data-s3-shot]').forEach(b => b.classList.toggle('active', b.dataset.s3Shot === s.shotType));
+
+        const total = Math.max(1, s.frames.length - 1);
+        const tkIdx = (typeof s.keyframes.takeaway === 'number') ? s.keyframes.takeaway : Math.round((s.keyframes.address + s.keyframes.top) * 0.5);
+        document.getElementById('s3-kf-markers').innerHTML = [
+          { idx: s.keyframes.address, lbl: '準備' },
+          { idx: tkIdx,               lbl: '起桿' },
+          { idx: s.keyframes.top,     lbl: '頂點' },
+          { idx: s.keyframes.impact,  lbl: '擊球' },
+          { idx: s.keyframes.finish,  lbl: '收桿' }
+        ].map(it => '<span class="kf-tag" style="left:' + ((it.idx / total) * 100) + '%;">' + it.lbl + '</span>').join('');
+        document.getElementById('ai-shot-badge').textContent = shotTxt + '綜合評分';
+        document.getElementById('ai-score').textContent = m.score + ' 分';
+        document.getElementById('kpi-xf').textContent = m.peakXF.toFixed(1) + '°';
+        document.getElementById('kpi-xf-rating').textContent = m.xfRating;
+        document.getElementById('kpi-xf-sub').textContent = '肩轉 ' + m.peakSh.toFixed(0) + '° · 髖轉 ' + m.peakHip.toFixed(0) + '°';
+
+        document.getElementById('kpi-plane').textContent = m.addrLie.toFixed(1) + '° / ' + m.impPlaneDeg.toFixed(1) + '°';
+        document.getElementById('kpi-plane-dev').textContent = m.planeDev;
+        document.getElementById('kpi-plane-sub').textContent = '準備桿身斜度 ' + m.addrLie.toFixed(1) + '° · 擊球平面 ' + m.impPlaneDeg.toFixed(1) + '°';
+
+        document.getElementById('kpi-wrist').textContent = m.minW.toFixed(0) + '° 蓄力角';
+        document.getElementById('kpi-wrist-rating').textContent = m.wristStatus;
+        document.getElementById('kpi-wrist-sub').textContent = '下桿狀態：' + m.wristStatus;
+
+        document.getElementById('kpi-head').textContent = m.headDrift.toFixed(1) + ' cm';
+        document.getElementById('kpi-sway-sub').textContent = '重心偏移 Sway ' + m.maxSway.toFixed(1) + ' cm';
+
+        document.getElementById('kpi-tempo').textContent = m.tempoRatio.toFixed(1) + ' : 1';
+        document.getElementById('kpi-peak-sub').textContent = m.peakLbl;
+
+        document.getElementById('kpi-path').textContent = (m.pathDeg >= 0 ? '+' : '') + m.pathDeg.toFixed(1) + '°';
+        document.getElementById('kpi-path-lbl').textContent = m.pathLabel;
+        document.getElementById('kpi-face').textContent = (m.impactFaceDeg >= 0 ? '+' : '') + m.impactFaceDeg.toFixed(1) + '°';
+        document.getElementById('kpi-face-lbl').textContent = m.faceLabel;
+
+        document.getElementById('ai-diag-list').innerHTML = m.diags.map(d => '<div class="diag-item ' + d.type + '">' + d.text + '</div>').join('');
+        document.getElementById('ai-drill-list').innerHTML = m.drills.map((dr, i) => '<div class="drill-item"><strong>' + (i + 1) + '. ' + dr.title + '</strong>' + dr.steps + '</div>').join('');
+      }
+
+      function exportPNGReport() {
+        if (!state.session || !renderer) return;
+        renderer.render(scene, camera);
+        const src = renderer.domElement;
+        const m = state.session.metrics;
+        const out = document.createElement('canvas');
+        out.width = src.width; out.height = src.height + 90;
+        const ctx = out.getContext('2d');
+        ctx.drawImage(src, 0, 0);
+        if (state.v1.visible && s3Canvas3DDraw && s3Canvas3DDraw.width > 0) {
+          ctx.drawImage(s3Canvas3DDraw, 0, 0, src.width, src.height);
+        }
+        const y0 = src.height;
+        ctx.fillStyle = '#0b0f19';
+        ctx.fillRect(0, y0, out.width, 90);
+        ctx.fillStyle = '#00e5ff'; ctx.font = 'bold 17px sans-serif';
+        ctx.fillText(`3D Woodball  |  綜合評分: ${m.score} 分  |  X-Factor: ${m.peakXF.toFixed(1)}°`, 20, y0 + 32);
+        ctx.fillStyle = '#f1f5f9'; ctx.font = '13px monospace';
+        ctx.fillText(
+          `桿身斜度: ${m.addrLie.toFixed(1)}°  |  桿頭路徑: ${m.pathDeg.toFixed(1)}°  |  手腕: ${m.wristStatus}  |  節奏: ${m.tempoRatio.toFixed(1)}:1`,
+          20, y0 + 64
+        );
+        const a = document.createElement('a');
+        a.download = `3d_woodball_${Date.now()}.png`;
+        a.href = out.toDataURL('image/png'); a.click();
+        showToast('📸 已匯出高清 3D 分析截圖 (.png)！');
+      }
+
+      function saveJSON() {
+        if (!state.session) return;
+        const s = state.session;
+        const payload = {
+          app: '3D Woodball',
+          shotType: s.shotType, handedness: s.handedness, cameraAngle: s.cameraAngle,
+          fps: s.fps, mirrorVideo: s.mirrorVideo, aspect: s.aspect, videoW: s.videoW, videoH: s.videoH,
+          keyframes: s.keyframes,
+          faceOffsets: state.faceOffsets,
+          autoForearmRoll: state.autoForearmRoll,
+          frames: s.frames.map(f => ({ index: f.index, time: f.time, pts2D: f.pts2D, worldZ: f.worldZ, edited: f.edited }))
+        };
+        const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `3d_woodball_${Date.now()}.json`; a.click();
+        URL.revokeObjectURL(url);
+        showToast('💾 已儲存專案檔 (.json)！');
+      }
+
+      function loadJSON(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const d = JSON.parse(e.target.result);
+            if (!d.frames || !d.keyframes) throw new Error('Invalid');
+            if (typeof d.keyframes.takeaway !== 'number') {
+              d.keyframes.takeaway = Math.round((d.keyframes.address + d.keyframes.top) * 0.5);
+            }
+            if (d.faceOffsets) {
+              Object.assign(state.faceOffsets, d.faceOffsets);
+              syncFaceOffsetSlidersUI();
+            }
+            if (typeof d.autoForearmRoll === 'boolean') {
+              state.autoForearmRoll = d.autoForearmRoll;
+              document.getElementById('face-auto-roll').checked = state.autoForearmRoll;
+            }
+            const session = {
+              shotType: d.shotType || 'fairway', handedness: d.handedness || 'right', cameraAngle: d.cameraAngle || 'dtl',
+              fps: d.fps || 22, aspect: d.aspect || (9 / 16), videoW: d.videoW || 540, videoH: d.videoH || 960,
+              keyframes: d.keyframes,
+              frames: d.frames.map(f => ({
+                index: f.index, time: f.time, canvas: null, pts2D: f.pts2D, origPts2D: clonePts(f.pts2D),
+                worldZ: f.worldZ || null, pose3D: null, malletQuat: null, edited: !!f.edited, editedBody: false,
+                clubSpeed: 0, handSpeed: 0, wristAngleDeg: 150, faceAngleDeg: 0, shoulderYawDeg: 0, hipYawDeg: 0
+              })),
+              addressLieDeg: 56, metrics: null
+            };
+            rebuildAll3DFrom2D(session);
+            state.session = session; state.currentFrame = session.keyframes.address;
+            document.querySelectorAll('.step-btn').forEach(b => { b.disabled = false; });
+            document.getElementById('btn-save-json').disabled = false;
+            showToast('📂 專案載入成功！');
+            goToStep(3);
+          } catch (_) { showToast('載入失敗：無效嘅 JSON 專案檔'); }
+        };
+        reader.readAsText(file);
+      }
+
+      // =========================================================================
+      // 10. NAVIGATION, LOOP & BINDINGS
+      // =========================================================================
+      function goToStep(stepNum) {
+        if (stepNum > 1 && !state.session) { showToast('請先喺 Step 1 上載並追蹤影片'); return; }
+        state.step = stepNum;
+        document.querySelectorAll('.step-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.step) === stepNum));
+        document.querySelectorAll('.step-view').forEach((v, i) => v.classList.toggle('active', i + 1 === stepNum));
+
+        if (stepNum === 1) {
+          state.playing = false; requestAnimationFrame(renderStep1Preview);
+        } else if (stepNum === 2) {
+          if (s1Video) s1Video.pause();
+          state.playing = false; document.getElementById('s2-play').textContent = '▶ 播放';
+          requestAnimationFrame(renderStep2);
+        } else if (stepNum === 3) {
+          if (s1Video) s1Video.pause();
+          rebuildAll3DFrom2D(state.session);
+          rebuild3DPaths();
+          renderStep3UI();
+          set3DCamPreset(state.activeCam);
+          state.playing = true; document.getElementById('s3-play').textContent = '⏸ 暫停';
+          requestAnimationFrame(() => { resize3D(); update3DFrame(state.currentFrame); });
+        }
+      }
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        if (state.step === 1 && s1Video && !s1Video.paused && !s1Video.ended) renderStep1Preview();
+        if (state.playing && state.session && (state.step === 2 || state.step === 3)) {
+          const interval = (1000 / (state.session.fps || 22)) / state.playSpeed;
+          if (now - state.lastTick >= interval) {
+            state.lastTick = now;
+            state.currentFrame = (state.currentFrame + 1) % state.session.frames.length;
+            if (state.step === 2) renderStep2();
+            else if (state.step === 3) update3DFrame(state.currentFrame);
+          }
+        }
+        if (state.step === 3 && renderer && scene && camera) {
+          renderer.render(scene, camera);
+        }
+      }
+
+      function syncFaceOffsetSlidersUI() {
+        ['address', 'takeaway', 'top', 'impact', 'finish'].forEach(k => {
+          const val = state.faceOffsets[k] || 0;
+          const sl = document.getElementById('face-off-' + k);
+          const lb = document.getElementById('face-lbl-' + k);
+          if (sl) sl.value = val;
+          if (lb) lb.textContent = (val > 0 ? '+' : '') + val + '°';
+        });
+      }
+
+      function bindAllEvents() {
+        document.querySelectorAll('.step-btn').forEach(b => b.addEventListener('click', () => goToStep(Number(b.dataset.step))));
+        document.getElementById('btn-save-json').addEventListener('click', saveJSON);
+        document.getElementById('btn-load-json').addEventListener('click', () => document.getElementById('json-file-input').click());
+        document.getElementById('json-file-input').addEventListener('change', e => { loadJSON(e.target.files[0]); e.target.value = ''; });
+
+        // Step 1
+        const dz = document.getElementById('s1-dropzone'), fi = document.getElementById('s1-file-input');
+        dz.addEventListener('click', () => fi.click());
+        dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+        dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+        dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('dragover'); if (e.dataTransfer.files[0]) handleVideoFile(e.dataTransfer.files[0]); });
+        fi.addEventListener('change', e => handleVideoFile(e.target.files[0]));
+
+        document.querySelectorAll('[data-opt]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const k = btn.dataset.opt; state.setup[k] = btn.dataset.val;
+            document.querySelectorAll('[data-opt="' + k + '"]').forEach(b => b.classList.toggle('active', b === btn));
+          });
+        });
+        document.querySelectorAll('[data-roi]').forEach(b => b.addEventListener('click', () => applyROIPreset(b.dataset.roi)));
+        ['top', 'bottom', 'left', 'right'].forEach(side => {
+          document.getElementById('roi-' + side).addEventListener('input', e => {
+            state.roi[side] = Number(e.target.value); syncROISlidersUI(); renderStep1Preview();
+          });
+        });
+
+        document.getElementById('s1-play-pause').addEventListener('click', e => {
+          if (s1Video.paused) { s1Video.play(); e.target.textContent = '⏸ 暫停'; }
+          else { s1Video.pause(); e.target.textContent = '▶ 播放'; }
+        });
+        document.getElementById('s1-play-trim').addEventListener('click', () => {
+          s1Video.currentTime = state.trimStart; s1Video.play();
+          document.getElementById('s1-play-pause').textContent = '⏸ 暫停';
+        });
+        s1Scrubber.addEventListener('input', () => { s1Video.currentTime = parseFloat(s1Scrubber.value); });
+        s1TrimStart.addEventListener('input', () => {
+          state.trimStart = Math.min(parseFloat(s1TrimStart.value), state.trimEnd - 0.25);
+          s1TrimStart.value = state.trimStart; s1Video.currentTime = state.trimStart; updateTrimLabels();
+        });
+        s1TrimEnd.addEventListener('input', () => {
+          state.trimEnd = Math.max(parseFloat(s1TrimEnd.value), state.trimStart + 0.25);
+          s1TrimEnd.value = state.trimEnd; s1Video.currentTime = state.trimEnd; updateTrimLabels();
+        });
+        document.getElementById('btn-set-start').addEventListener('click', () => {
+          state.trimStart = Math.min(s1Video.currentTime, state.trimEnd - 0.25);
+          s1TrimStart.value = state.trimStart; updateTrimLabels();
+        });
+        document.getElementById('btn-set-end').addEventListener('click', () => {
+          state.trimEnd = Math.max(s1Video.currentTime, state.trimStart + 0.25);
+          s1TrimEnd.value = state.trimEnd; updateTrimLabels();
+        });
+        document.getElementById('btn-start-track').addEventListener('click', extractAndTrackVideo);
+
+        // Step 2
+        document.getElementById('s2-mode-edit').addEventListener('click', () => {
+          state.toolMode = 'edit';
+          document.getElementById('s2-mode-edit').classList.add('active');
+          document.getElementById('s2-mode-pan').classList.remove('active');
+          s2Canvas.style.cursor = 'crosshair';
+        });
+        document.getElementById('s2-mode-pan').addEventListener('click', () => {
+          state.toolMode = 'pan';
+          document.getElementById('s2-mode-pan').classList.add('active');
+          document.getElementById('s2-mode-edit').classList.remove('active');
+          s2Canvas.style.cursor = 'grab';
+        });
+        document.getElementById('s2-lock-body').addEventListener('change', e => {
+          state.lockBody = e.target.checked;
+          if (state.lockBody) state.selectedJoint = 'mallet';
+          renderStep2();
+        });
+        document.getElementById('s2-zoom-in').addEventListener('click', () => applyZoomAt(state.view.zoom * 1.35, s2Canvas.width * 0.5, s2Canvas.height * 0.5));
+        document.getElementById('s2-zoom-out').addEventListener('click', () => applyZoomAt(state.view.zoom / 1.35, s2Canvas.width * 0.5, s2Canvas.height * 0.5));
+        document.getElementById('s2-zoom-reset').addEventListener('click', () => { resetStep2View(); renderStep2(); });
+        document.getElementById('s2-prev').addEventListener('click', () => { state.playing = false; document.getElementById('s2-play').textContent = '▶ 播放'; state.currentFrame = Math.max(0, state.currentFrame - 1); renderStep2(); });
+        document.getElementById('s2-next').addEventListener('click', () => { state.playing = false; document.getElementById('s2-play').textContent = '▶ 播放'; state.currentFrame = Math.min(state.session.frames.length - 1, state.currentFrame + 1); renderStep2(); });
+        document.getElementById('s2-play').addEventListener('click', e => { state.playing = !state.playing; e.target.textContent = state.playing ? '⏸ 暫停' : '▶ 播放'; });
+        document.getElementById('s2-slider').addEventListener('input', e => { state.playing = false; document.getElementById('s2-play').textContent = '▶ 播放'; state.currentFrame = Number(e.target.value); renderStep2(); });
+
+        document.querySelectorAll('[data-set-kf]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (!state.session) return;
+            state.session.keyframes[btn.dataset.setKf] = state.currentFrame;
+            state.session.frames[state.currentFrame].edited = true;
+            rebuildAll3DFrom2D(state.session); renderStep2();
+            showToast('已標記第 ' + (state.currentFrame + 1) + ' 格為關鍵動作');
+          });
+        });
+        document.getElementById('btn-ncc-track').addEventListener('click', runNCCAutoTrack);
+        document.getElementById('btn-polar-interp').addEventListener('click', runPolarArcInterpolation);
+        document.getElementById('btn-interp-body').addEventListener('click', runBodyInterpolation);
+        document.getElementById('btn-reset-frame').addEventListener('click', () => {
+          if (!state.session) return;
+          const f = state.session.frames[state.currentFrame];
+          f.pts2D = clonePts(f.origPts2D); f.edited = false; f.editedBody = false;
+          rebuildAll3DFrom2D(state.session); renderStep2();
+          showToast('已還原此格標記');
+        });
+        document.getElementById('btn-goto-step3').addEventListener('click', () => goToStep(3));
+
+        window.addEventListener('keydown', (e) => {
+          if (e.code === 'Space') {
+            if (state.step === 2) {
+              e.preventDefault();
+              state.spaceDown = true;
+              if (s2Canvas) s2Canvas.style.cursor = 'grab';
+            }
+            return;
+          }
+          if (state.step !== 2 || !state.session) return;
+          if (e.key === '[' || e.key === 'a' || e.key === 'A') {
+            state.playing = false; document.getElementById('s2-play').textContent = '▶ 播放';
+            state.currentFrame = Math.max(0, state.currentFrame - 1);
+            renderStep2();
+          } else if (e.key === ']' || e.key === 'd' || e.key === 'D') {
+            state.playing = false; document.getElementById('s2-play').textContent = '▶ 播放';
+            state.currentFrame = Math.min(state.session.frames.length - 1, state.currentFrame + 1);
+            renderStep2();
+          } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+            e.preventDefault();
+            const f = state.session.frames[state.currentFrame];
+            const k = state.lockBody ? 'mallet' : (state.selectedJoint || 'mallet');
+            const stepX = 0.5 / Math.max(1, state.view.baseW * state.view.zoom);
+            const stepY = 0.5 / Math.max(1, state.view.baseH * state.view.zoom);
+            if (e.key === 'ArrowLeft') f.pts2D[k].x = clamp(f.pts2D[k].x - stepX, 0.005, 0.995);
+            if (e.key === 'ArrowRight') f.pts2D[k].x = clamp(f.pts2D[k].x + stepX, 0.005, 0.995);
+            if (e.key === 'ArrowUp') f.pts2D[k].y = clamp(f.pts2D[k].y - stepY, 0.005, 0.995);
+            if (e.key === 'ArrowDown') f.pts2D[k].y = clamp(f.pts2D[k].y + stepY, 0.005, 0.995);
+            if (k === 'mallet') f.edited = true;
+            else f.editedBody = true;
+            rebuildAll3DFrom2D(state.session);
+            renderStep2();
+          }
+        });
+        window.addEventListener('keyup', (e) => {
+          if (e.code === 'Space') {
+            state.spaceDown = false;
+            if (s2Canvas) s2Canvas.style.cursor = state.toolMode === 'pan' ? 'grab' : 'crosshair';
+          }
+        });
+
+        // Step 3
+        document.querySelectorAll('[data-cam]').forEach(b => {
+          b.addEventListener('click', () => set3DCamPreset(b.dataset.cam));
+        });
+        document.querySelectorAll('[data-master-path]').forEach(b => {
+          b.addEventListener('click', () => {
+            const mode = b.dataset.masterPath;
+            document.querySelectorAll('[data-master-path]').forEach(x => x.classList.toggle('active', x === b));
+            state.pathStyle.club.range = mode;
+            state.pathStyle.hand.range = mode;
+            document.querySelectorAll('[data-cp-range]').forEach(x => x.classList.toggle('active', x.dataset.cpRange === mode));
+            document.querySelectorAll('[data-hp-range]').forEach(x => x.classList.toggle('active', x.dataset.hpRange === mode));
+            rebuild3DPaths();
+          });
+        });
+        document.getElementById('s3-3d-draw-toggle').addEventListener('change', e => {
+          state.v1.drawOn3D = e.target.checked;
+          if (s3Canvas3DDraw) s3Canvas3DDraw.classList.toggle('drawing-active', state.v1.drawOn3D);
+          showToast(state.v1.drawOn3D ? '✏️ 已開啟 3D 畫線層（可直接喺 3D 畫面畫線）' : '🖱️ 已切換回 3D 鏡頭旋轉模式');
+        });
+        document.getElementById('btn-flip-mallet').addEventListener('click', () => {
+          state.malletFlip180 = !state.malletFlip180;
+          if (state.session) {
+            rebuildAll3DFrom2D(state.session);
+            rebuild3DPaths();
+            update3DFrame(state.currentFrame);
+          }
+          showToast(state.malletFlip180 ? '🔄 已反轉木球桿頭 180°' : '🔄 已恢復預設木球桿頭方向');
+        });
+        document.getElementById('s3-split-toggle').addEventListener('change', e => {
+          state.splitView = e.target.checked;
+          const sp = document.getElementById('s3-split');
+          sp.classList.toggle('mode-split', state.splitView);
+          sp.classList.toggle('mode-3d', !state.splitView);
+          requestAnimationFrame(() => { resize3D(); update3DFrame(state.currentFrame); });
+        });
+        document.getElementById('s3-edit-frame').addEventListener('click', () => goToStep(2));
+        document.getElementById('btn-export-png').addEventListener('click', exportPNGReport);
+        document.getElementById('s3-prev').addEventListener('click', () => {
+          if (!state.session) return;
+          state.playing = false; document.getElementById('s3-play').textContent = '▶ 播放';
+          state.currentFrame = Math.max(0, state.currentFrame - 1);
+          update3DFrame(state.currentFrame);
+        });
+        document.getElementById('s3-next').addEventListener('click', () => {
+          if (!state.session) return;
+          state.playing = false; document.getElementById('s3-play').textContent = '▶ 播放';
+          state.currentFrame = Math.min(state.session.frames.length - 1, state.currentFrame + 1);
+          update3DFrame(state.currentFrame);
+        });
+        document.getElementById('s3-play').addEventListener('click', e => {
+          state.playing = !state.playing;
+          e.target.textContent = state.playing ? '⏸ 暫停' : '▶ 播放';
+        });
+        document.getElementById('s3-speed').addEventListener('change', e => {
+          state.playSpeed = parseFloat(e.target.value) || 0.5;
+        });
+        document.getElementById('s3-slider').addEventListener('input', e => {
+          if (!state.session) return;
+          state.playing = false; document.getElementById('s3-play').textContent = '▶ 播放';
+          state.currentFrame = Number(e.target.value);
+          update3DFrame(state.currentFrame);
+        });
+        document.querySelectorAll('[data-jump-kf]').forEach(b => {
+          b.addEventListener('click', () => {
+            if (!state.session) return;
+            state.playing = false; document.getElementById('s3-play').textContent = '▶ 播放';
+            const k = b.dataset.jumpKf;
+            const kf = state.session.keyframes;
+            state.currentFrame = (typeof kf[k] === 'number') ? kf[k] : Math.round((kf.address + kf.top) * 0.5);
+            update3DFrame(state.currentFrame);
+          });
+        });
+
+        // 5-Stage Clubface Orientation Calibration Sliders
+        document.querySelectorAll('[data-face-kf]').forEach(sl => {
+          sl.addEventListener('input', e => {
+            const k = sl.dataset.faceKf;
+            const val = Number(e.target.value);
+            state.faceOffsets[k] = val;
+            const lb = document.getElementById('face-lbl-' + k);
+            if (lb) lb.textContent = (val > 0 ? '+' : '') + val + '°';
+            if (!state.session) return;
+            state.playing = false;
+            document.getElementById('s3-play').textContent = '▶ 播放';
+            const kf = state.session.keyframes;
+            state.currentFrame = (typeof kf[k] === 'number') ? kf[k] : Math.round((kf.address + kf.top) * 0.5);
+            rebuildAll3DFrom2D(state.session);
+            rebuild3DPaths();
+            update3DFrame(state.currentFrame);
+          });
+        });
+        document.getElementById('face-auto-roll').addEventListener('change', e => {
+          state.autoForearmRoll = e.target.checked;
+          if (state.session) {
+            rebuildAll3DFrom2D(state.session);
+            rebuild3DPaths();
+            update3DFrame(state.currentFrame);
+          }
+        });
+        document.getElementById('btn-reset-face-off').addEventListener('click', () => {
+          state.faceOffsets = { address: 0, takeaway: 0, top: 0, impact: 0, finish: 0 };
+          syncFaceOffsetSlidersUI();
+          if (state.session) {
+            rebuildAll3DFrom2D(state.session);
+            rebuild3DPaths();
+            update3DFrame(state.currentFrame);
+          }
+          showToast('↺ 已重設 5 階段桿面朝向校正');
+        });
+
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.addEventListener('click', () => {
+            state.rightTab = b.dataset.rtab;
+            document.querySelectorAll('.tab-btn').forEach(x => x.classList.toggle('active', x.dataset.rtab === state.rightTab));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.toggle('active', c.id === 'rtab-' + state.rightTab));
+          });
+        });
+        document.querySelectorAll('[data-s3-shot]').forEach(b => {
+          b.addEventListener('click', () => {
+            if (!state.session) return;
+            state.session.shotType = b.dataset.s3Shot;
+            rebuildAll3DFrom2D(state.session); renderStep3UI(); update3DFrame(state.currentFrame);
+          });
+        });
+
+        document.querySelectorAll('[data-v1-tool]').forEach(b => {
+          b.addEventListener('click', () => {
+            state.v1.tool = b.dataset.v1Tool; state.v1.draft = null; state.v1.draftTarget = null;
+            document.querySelectorAll('[data-v1-tool]').forEach(x => x.classList.toggle('active', x === b));
+          });
+        });
+        document.querySelectorAll('[data-v1-swatch]').forEach(b => {
+          b.addEventListener('click', () => {
+            state.v1.color = b.dataset.v1Swatch;
+            document.getElementById('v1-color').value = state.v1.color;
+            document.querySelectorAll('[data-v1-swatch]').forEach(x => x.classList.toggle('active', x === b));
+          });
+        });
+        document.getElementById('v1-color').addEventListener('input', e => {
+          state.v1.color = e.target.value;
+          document.querySelectorAll('[data-v1-swatch]').forEach(x => x.classList.remove('active'));
+        });
+        document.getElementById('v1-width').addEventListener('input', e => {
+          state.v1.width = Number(e.target.value);
+          document.getElementById('v1-width-lbl').textContent = state.v1.width + 'px';
+        });
+        document.getElementById('v1-auto-straighten').addEventListener('change', e => {
+          state.v1.autoStraighten = e.target.checked;
+        });
+        document.getElementById('v1-visible').addEventListener('change', e => {
+          state.v1.visible = e.target.checked;
+          drawStep3Sync2D(state.currentFrame);
+          drawStep3Overlay3D();
+        });
+        document.getElementById('v1-undo').addEventListener('click', () => {
+          if (state.v1.drawOn3D && state.v1.shapes3D.length > 0) state.v1.shapes3D.pop();
+          else if (state.v1.shapes2D.length > 0) state.v1.shapes2D.pop();
+          else if (state.v1.shapes3D.length > 0) state.v1.shapes3D.pop();
+          drawStep3Sync2D(state.currentFrame);
+          drawStep3Overlay3D();
+        });
+        document.getElementById('v1-clear').addEventListener('click', () => {
+          state.v1.shapes2D = []; state.v1.shapes3D = []; state.v1.draft = null; state.v1.draftTarget = null;
+          drawStep3Sync2D(state.currentFrame);
+          drawStep3Overlay3D();
+        });
+
+        const bindPath = (prefix, key) => {
+          const st = state.pathStyle[key];
+          document.getElementById(prefix + '-show').addEventListener('change', e => { st.show = e.target.checked; rebuild3DPaths(); });
+          const gradEl = document.getElementById(prefix + '-grad');
+          gradEl.addEventListener('change', e => { st.grad = e.target.checked; rebuild3DPaths(); });
+          document.getElementById(prefix + '-color').addEventListener('input', e => { st.color = e.target.value; st.grad = false; gradEl.checked = false; rebuild3DPaths(); });
+          document.querySelectorAll('[data-' + prefix + '-fmt]').forEach(b => {
+            b.addEventListener('click', () => {
+              st.fmt = b.dataset[prefix + 'Fmt'];
+              document.querySelectorAll('[data-' + prefix + '-fmt]').forEach(x => x.classList.toggle('active', x === b));
+              rebuild3DPaths();
+            });
+          });
+          document.getElementById(prefix + '-opacity').addEventListener('input', e => {
+            st.opacity = Number(e.target.value) / 100;
+            document.getElementById(prefix + '-op-lbl').textContent = e.target.value + '%';
+            rebuild3DPaths();
+          });
+          document.getElementById(prefix + '-thick').addEventListener('input', e => {
+            st.thick = Number(e.target.value);
+            document.getElementById(prefix + '-th-lbl').textContent = e.target.value;
+            rebuild3DPaths();
+          });
+          document.querySelectorAll('[data-' + prefix + '-range]').forEach(b => {
+            b.addEventListener('click', () => {
+              st.range = b.dataset[prefix + 'Range'];
+              document.querySelectorAll('[data-' + prefix + '-range]').forEach(x => x.classList.toggle('active', x === b));
+              rebuild3DPaths();
+            });
+          });
+        };
+        bindPath('cp', 'club'); bindPath('hp', 'hand');
+
+        document.getElementById('tog-plane').addEventListener('change', e => { state.sceneFlags.plane = e.target.checked; if (swingPlaneMesh) swingPlaneMesh.visible = e.target.checked; });
+        document.getElementById('tog-laser').addEventListener('change', e => { state.sceneFlags.laser = e.target.checked; if (faceAimLaser) faceAimLaser.visible = e.target.checked; });
+        document.getElementById('tog-ghost').addEventListener('change', e => { state.sceneFlags.ghost = e.target.checked; rebuild3DPaths(); });
+        document.querySelectorAll('[data-mallet-skin]').forEach(b => {
+          b.addEventListener('click', () => {
+            state.malletSkin = b.dataset.malletSkin;
+            document.querySelectorAll('[data-mallet-skin]').forEach(x => x.classList.toggle('active', x === b));
+            rebuildMainMalletMesh();
+            rebuild3DPaths();
+          });
+        });
+
+        window.addEventListener('resize', () => {
+          if (state.step === 1) renderStep1Preview();
+          if (state.step === 2) renderStep2();
+          if (state.step === 3) { resize3D(); update3DFrame(state.currentFrame); drawKinematicChart(); }
+        });
+      }
+
+      // =========================================================================
+      // 11. SAFE BOOTSTRAP ON DOMContentLoaded
+      // =========================================================================
+      document.addEventListener('DOMContentLoaded', function () {
+        try {
+          s1Video = document.getElementById('s1-video');
+          s1PreviewCanvas = document.getElementById('s1-preview-canvas');
+          s1PreviewCtx = s1PreviewCanvas.getContext('2d');
+          s1Scrubber = document.getElementById('s1-scrubber');
+          s1TrimStart = document.getElementById('s1-trim-start');
+          s1TrimEnd = document.getElementById('s1-trim-end');
+          s2Canvas = document.getElementById('s2-canvas');
+          s2Ctx = s2Canvas.getContext('2d');
+          s2LoupeCanvas = document.getElementById('s2-loupe-canvas');
+          s2LoupeCtx = s2LoupeCanvas.getContext('2d');
+          s3Canvas2D = document.getElementById('s3-2d-canvas');
+          s3Canvas3DDraw = document.getElementById('s3-3d-draw-canvas');
+          velCanvas = document.getElementById('vel-canvas');
+          velCtx = velCanvas.getContext('2d');
+
+          initThreeJS();
+          setupStep2Interactions();
+          setupV1DrawingInteractions();
+          setupChartScrub();
+          bindAllEvents();
+          requestAnimationFrame(animate);
+        } catch (err) {
+          console.error('Woodball 3D Pro Init Error:', err);
+          showToast('初始化時發生錯誤：' + err.message);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
