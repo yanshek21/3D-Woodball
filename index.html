@@ -135,7 +135,26 @@
     .flex-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 
     label.field-label { display: block; font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
-    input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 24px; background: transparent; cursor: pointer; touch-action: pan-y;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px; border-radius: 999px; background: #1e293b; border: 1px solid rgba(148,163,184,0.22);
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 20px; height: 20px; border-radius: 50%; margin-top: -8px;
+      background: var(--cyan); border: 2px solid #031020; box-shadow: 0 0 8px rgba(0,229,255,0.5);
+    }
+    input[type="range"]::-moz-range-track {
+      height: 6px; border-radius: 999px; background: #1e293b; border: 1px solid rgba(148,163,184,0.22);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 20px; height: 20px; border-radius: 50%;
+      background: var(--cyan); border: 2px solid #031020;
+    }
+    input[type="range"]:disabled { opacity: 0.4; cursor: not-allowed; }
     input[type="color"] {
       width: 30px; height: 24px; border: 1px solid var(--border-hi);
       border-radius: 6px; background: transparent; cursor: pointer; padding: 1px;
@@ -169,7 +188,8 @@
       display: flex; align-items: center; justify-content: center; overflow: hidden;
     }
     @media (max-width: 640px) { .s1-preview-box { height: 320px; } }
-    #s1-preview-canvas { display: none; max-width: 100%; max-height: 100%; }
+    #s1-video { display: none; max-width: 100%; max-height: 100%; object-fit: contain; }
+    #s1-roi-canvas { display: none; position: absolute; pointer-events: none; z-index: 5; }
 
     .roi-sliders {
       display: none; grid-template-columns: repeat(2, 1fr); gap: 8px;
@@ -467,8 +487,8 @@
           </div>
 
           <div class="s1-preview-box" id="s1-preview-box">
-            <video id="s1-video" playsinline muted style="display:none;"></video>
-            <canvas id="s1-preview-canvas"></canvas>
+            <video id="s1-video" playsinline webkit-playsinline muted preload="auto"></video>
+            <canvas id="s1-roi-canvas"></canvas>
             <div id="s1-video-empty" style="text-align:center; padding:24px; color:var(--muted);">
               <div style="font-size:36px; margin-bottom:8px;">📱</div>
               <div style="font-size:13px; font-weight:700; color:var(--text);">請先上載木球揮桿影片</div>
@@ -493,7 +513,11 @@
                   <span id="s1-start-lbl" style="font-size:11px; font-family:monospace; color:var(--emerald);">0.00s</span>
                 </div>
                 <input id="s1-trim-start" type="range" min="0" max="10" step="0.04" value="0" disabled />
-                <button id="btn-set-start" class="btn btn-sm" style="margin-top:5px; width:100%;" disabled>📍 設為起點</button>
+                <div class="flex-row" style="margin-top:4px; flex-wrap:nowrap;">
+                  <button id="btn-start-minus" class="btn btn-sm" style="padding:6px 7px;" disabled>-0.05s</button>
+                  <button id="btn-set-start" class="btn btn-sm" style="flex:1;" disabled>📍 設為起點</button>
+                  <button id="btn-start-plus" class="btn btn-sm" style="padding:6px 7px;" disabled>+0.05s</button>
+                </div>
               </div>
               <div>
                 <div class="flex-between" style="margin-bottom:3px;">
@@ -501,7 +525,11 @@
                   <span id="s1-end-lbl" style="font-size:11px; font-family:monospace; color:var(--orange);">0.00s</span>
                 </div>
                 <input id="s1-trim-end" type="range" min="0" max="10" step="0.04" value="3" disabled />
-                <button id="btn-set-end" class="btn btn-sm" style="margin-top:5px; width:100%;" disabled>🏁 設為終點</button>
+                <div class="flex-row" style="margin-top:4px; flex-wrap:nowrap;">
+                  <button id="btn-end-minus" class="btn btn-sm" style="padding:6px 7px;" disabled>-0.05s</button>
+                  <button id="btn-set-end" class="btn btn-sm" style="flex:1;" disabled>🏁 設為終點</button>
+                  <button id="btn-end-plus" class="btn btn-sm" style="padding:6px 7px;" disabled>+0.05s</button>
+                </div>
               </div>
             </div>
           </div>
@@ -1049,8 +1077,9 @@
       // =========================================================================
       // 2. STEP 1: UPLOAD, SAFE ROI & DYNAMIC MEDIAPIPE POSE TRACKING
       // =========================================================================
-      let s1Video, s1PreviewCanvas, s1PreviewCtx, s1Scrubber, s1TrimStart, s1TrimEnd;
+      let s1Video, s1RoiCanvas, s1RoiCtx, s1Scrubber, s1TrimStart, s1TrimEnd;
       let cachedPoseLandmarker = null;
+      const isMobileDevice = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '') || window.innerWidth < 768;
 
       function getCropPixels(vw, vh) {
         const sx = Math.round((state.roi.left / 100) * vw);
@@ -1061,42 +1090,44 @@
       }
 
       function renderStep1Preview() {
-        if (!state.videoUrl || !s1Video || !s1Video.videoWidth) return;
+        if (!state.videoUrl || !s1Video) return;
+        const dur = isFinite(s1Video.duration) && s1Video.duration > 0 ? s1Video.duration : state.trimEnd;
+        document.getElementById('s1-cur-time').textContent = (s1Video.currentTime || 0).toFixed(2) + 's / ' + dur.toFixed(2) + 's';
+        if (s1Scrubber && !s1Scrubber.disabled) s1Scrubber.value = s1Video.currentTime || 0;
+
+        if (!s1Video.videoWidth || !s1RoiCanvas) return;
         const box = document.getElementById('s1-preview-box');
         const vw = s1Video.videoWidth, vh = s1Video.videoHeight;
         const aspect = vw / vh;
         let dw = box.clientWidth, dh = dw / aspect;
         if (dh > box.clientHeight) { dh = box.clientHeight; dw = dh * aspect; }
-        dw = Math.max(100, Math.round(dw)); dh = Math.max(100, Math.round(dh));
-        if (s1PreviewCanvas.width !== dw || s1PreviewCanvas.height !== dh) {
-          s1PreviewCanvas.width = dw; s1PreviewCanvas.height = dh;
+        dw = Math.max(60, Math.round(dw)); dh = Math.max(60, Math.round(dh));
+
+        s1RoiCanvas.style.width = dw + 'px';
+        s1RoiCanvas.style.height = dh + 'px';
+        if (s1RoiCanvas.width !== dw || s1RoiCanvas.height !== dh) {
+          s1RoiCanvas.width = dw; s1RoiCanvas.height = dh;
         }
 
-        s1PreviewCtx.clearRect(0, 0, dw, dh);
-        s1PreviewCtx.drawImage(s1Video, 0, 0, dw, dh);
-
+        s1RoiCtx.clearRect(0, 0, dw, dh);
         const rx = (state.roi.left / 100) * dw;
         const ry = (state.roi.top / 100) * dh;
         const rw = dw * (1 - (state.roi.left + state.roi.right) / 100);
         const rh = dh * (1 - (state.roi.top + state.roi.bottom) / 100);
 
         if (state.roi.top > 0 || state.roi.bottom > 0 || state.roi.left > 0 || state.roi.right > 0) {
-          s1PreviewCtx.fillStyle = 'rgba(4, 7, 13, 0.72)';
-          s1PreviewCtx.fillRect(0, 0, dw, ry);
-          s1PreviewCtx.fillRect(0, ry + rh, dw, dh - (ry + rh));
-          s1PreviewCtx.fillRect(0, ry, rx, rh);
-          s1PreviewCtx.fillRect(rx + rw, ry, dw - (rx + rw), rh);
+          s1RoiCtx.fillStyle = 'rgba(4, 7, 13, 0.72)';
+          s1RoiCtx.fillRect(0, 0, dw, ry);
+          s1RoiCtx.fillRect(0, ry + rh, dw, dh - (ry + rh));
+          s1RoiCtx.fillRect(0, ry, rx, rh);
+          s1RoiCtx.fillRect(rx + rw, ry, dw - (rx + rw), rh);
 
-          s1PreviewCtx.strokeStyle = '#10b981';
-          s1PreviewCtx.lineWidth = 2;
-          s1PreviewCtx.setLineDash([6, 4]);
-          s1PreviewCtx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
-          s1PreviewCtx.setLineDash([]);
+          s1RoiCtx.strokeStyle = '#10b981';
+          s1RoiCtx.lineWidth = 2;
+          s1RoiCtx.setLineDash([6, 4]);
+          s1RoiCtx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+          s1RoiCtx.setLineDash([]);
         }
-
-        const dur = s1Video.duration || 0;
-        document.getElementById('s1-cur-time').textContent = s1Video.currentTime.toFixed(2) + 's / ' + dur.toFixed(2) + 's';
-        if (s1Scrubber) s1Scrubber.value = s1Video.currentTime;
       }
 
       function applyROIPreset(mode) {
@@ -1124,31 +1155,46 @@
           : '全畫面 100%';
       }
 
+      function enableStep1Controls(dur) {
+        const safeDur = isFinite(dur) && dur > 0.1 ? dur : 5.0;
+        state.trimStart = 0;
+        state.trimEnd = Math.min(safeDur, 4.0);
+        s1Scrubber.max = safeDur; s1Scrubber.value = 0; s1Scrubber.disabled = false;
+        s1TrimStart.max = safeDur; s1TrimStart.value = 0; s1TrimStart.disabled = false;
+        s1TrimEnd.max = safeDur; s1TrimEnd.value = state.trimEnd; s1TrimEnd.disabled = false;
+        ['btn-set-start', 'btn-start-minus', 'btn-start-plus', 'btn-set-end', 'btn-end-minus', 'btn-end-plus', 's1-play-pause', 's1-play-trim', 'btn-start-track'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.disabled = false;
+        });
+        updateTrimLabels();
+      }
+
       function handleVideoFile(file) {
         if (!file) return;
         if (state.videoUrl) URL.revokeObjectURL(state.videoUrl);
         state.videoUrl = URL.createObjectURL(file);
+        s1Video.pause();
         s1Video.src = state.videoUrl;
-        s1PreviewCanvas.style.display = 'block';
+        s1Video.style.display = 'block';
+        s1RoiCanvas.style.display = 'block';
         document.getElementById('s1-video-empty').style.display = 'none';
 
-        s1Video.onloadedmetadata = () => {
-          const dur = s1Video.duration || 4;
-          state.trimStart = 0;
-          state.trimEnd = Math.min(dur, 4.0);
-          s1Scrubber.max = dur; s1Scrubber.value = 0; s1Scrubber.disabled = false;
-          s1TrimStart.max = dur; s1TrimStart.value = 0; s1TrimStart.disabled = false;
-          s1TrimEnd.max = dur; s1TrimEnd.value = state.trimEnd; s1TrimEnd.disabled = false;
-          document.getElementById('btn-set-start').disabled = false;
-          document.getElementById('btn-set-end').disabled = false;
-          document.getElementById('s1-play-pause').disabled = false;
-          document.getElementById('s1-play-trim').disabled = false;
-          document.getElementById('btn-start-track').disabled = false;
-          s1Video.currentTime = 0.01;
-          updateTrimLabels();
+        let initialized = false;
+        const onReady = () => {
+          if (initialized) { renderStep1Preview(); return; }
+          initialized = true;
+          enableStep1Controls(s1Video.duration);
+          try { s1Video.currentTime = 0.01; } catch (_) {}
+          renderStep1Preview();
           showToast('影片已載入！請拉動起點終點鎖定揮桿片段');
         };
+        s1Video.onloadedmetadata = onReady;
+        s1Video.onloadeddata = onReady;
+        s1Video.oncanplay = onReady;
+        s1Video.ontimeupdate = () => renderStep1Preview();
         s1Video.onseeked = () => renderStep1Preview();
+        s1Video.onerror = () => showToast('影片格式無法解碼，請嘗試轉存 MP4 後再上載');
+        s1Video.load();
       }
 
       function updateTrimLabels() {
@@ -1162,6 +1208,7 @@
       async function loadMediaPipePoseLandmarker(timeoutMs) {
         if (cachedPoseLandmarker) return cachedPoseLandmarker;
         try {
+          const delegateMode = isMobileDevice() ? 'CPU' : 'GPU';
           const loadTask = (async () => {
             const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14');
             const filesetResolver = await vision.FilesetResolver.forVisionTasks(
@@ -1170,7 +1217,7 @@
             return await vision.PoseLandmarker.createFromOptions(filesetResolver, {
               baseOptions: {
                 modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',
-                delegate: 'GPU'
+                delegate: delegateMode
               },
               runningMode: 'IMAGE',
               numPoses: 1
@@ -1272,10 +1319,12 @@
         const usedAI = !!landmarker;
 
         const dur = Math.max(0.3, state.trimEnd - state.trimStart);
-        const totalFrames = clamp(Math.round(dur * 22), 12, 90);
+        const mobile = isMobileDevice();
+        const totalFrames = clamp(Math.round(dur * (mobile ? 18 : 22)), 12, mobile ? 60 : 90);
         const vw = s1Video.videoWidth, vh = s1Video.videoHeight;
         const { sx, sy, sw, sh } = getCropPixels(vw, vh);
-        const scale = Math.min(1, 840 / Math.max(sw, sh));
+        const maxDim = mobile ? 540 : 840;
+        const scale = Math.min(1, maxDim / Math.max(sw, sh));
         const cw = Math.round(sw * scale), ch = Math.round(sh * scale);
 
         const frames = [];
@@ -1283,10 +1332,23 @@
 
         for (let i = 0; i < totalFrames; i++) {
           const t = state.trimStart + (dur * i) / (totalFrames - 1);
+          const maxT = (isFinite(s1Video.duration) && s1Video.duration > 0.1) ? Math.max(0.05, s1Video.duration - 0.02) : t;
+          const targetT = clamp(t, 0, maxT);
           await new Promise((resolve) => {
-            const onSeek = () => { s1Video.removeEventListener('seeked', onSeek); resolve(); };
-            s1Video.addEventListener('seeked', onSeek);
-            s1Video.currentTime = clamp(t, 0, Math.max(0.05, s1Video.duration - 0.02));
+            let settled = false;
+            const done = () => {
+              if (settled) return;
+              settled = true;
+              s1Video.removeEventListener('seeked', done);
+              resolve();
+            };
+            s1Video.addEventListener('seeked', done);
+            setTimeout(done, 450);
+            if (Math.abs(s1Video.currentTime - targetT) < 0.004) {
+              requestAnimationFrame(done);
+            } else {
+              s1Video.currentTime = targetT;
+            }
           });
 
           const off = document.createElement('canvas');
@@ -2032,15 +2094,18 @@
       }
 
       function setupStep2Interactions() {
+        const activePtrs = new Map();
+        let pinchStartDist = 0, pinchStartZoom = 1, pinchMid = { x: 0, y: 0 };
+
         const getPtr = (e) => {
           const r = s2Canvas.getBoundingClientRect();
-          return { x: e.clientX - r.left, y: e.clientY - r.top };
+          return { x: e.clientX - r.left, y: e.clientY - r.top, type: e.pointerType };
         };
-        const findHit = (px, py) => {
+        const findHit = (px, py, isTouch) => {
           if (!state.session) return null;
           const f = state.session.frames[state.currentFrame];
           const cands = state.lockBody ? ['mallet'] : JOINTS;
-          let best = null, bestD = 16;
+          let best = null, bestD = isTouch ? 28 : 16;
           cands.forEach(k => {
             const sp = normToScreen(f.pts2D[k].x, f.pts2D[k].y);
             const d = Math.hypot(sp.x - px, sp.y - py);
@@ -2058,20 +2123,32 @@
 
         s2Canvas.addEventListener('pointerdown', (e) => {
           if (!state.session) return;
+          e.preventDefault();
+          s2Canvas.setPointerCapture(e.pointerId);
           const pt = getPtr(e);
+          activePtrs.set(e.pointerId, pt);
+
+          // Two-finger pinch-to-zoom on mobile touchscreens
+          if (activePtrs.size === 2) {
+            state.draggingJoint = null;
+            state.panning = false;
+            document.getElementById('s2-loupe-box').style.display = 'none';
+            const pts = Array.from(activePtrs.values());
+            pinchStartDist = Math.max(10, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+            pinchStartZoom = state.view.zoom;
+            pinchMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+            return;
+          }
+
           const forcePan = state.toolMode === 'pan' || state.spaceDown || e.button === 1;
-          const hit = forcePan ? null : findHit(pt.x, pt.y);
+          const hit = forcePan ? null : findHit(pt.x, pt.y, pt.type === 'touch');
           if (hit) {
-            e.preventDefault();
-            s2Canvas.setPointerCapture(e.pointerId);
             state.draggingJoint = hit; state.selectedJoint = hit;
             state.playing = false; document.getElementById('s2-play').textContent = '▶ 播放';
             const f = state.session.frames[state.currentFrame];
             renderLoupe(f, f.pts2D[hit], hit);
             renderStep2();
           } else {
-            e.preventDefault();
-            s2Canvas.setPointerCapture(e.pointerId);
             state.panning = true;
             state.panStart = { x: pt.x, y: pt.y, origX: state.view.panX, origY: state.view.panY };
             s2Canvas.style.cursor = 'grabbing';
@@ -2081,6 +2158,20 @@
         s2Canvas.addEventListener('pointermove', (e) => {
           if (!state.session) return;
           const pt = getPtr(e);
+          if (activePtrs.has(e.pointerId)) activePtrs.set(e.pointerId, pt);
+
+          if (activePtrs.size === 2) {
+            e.preventDefault();
+            const pts = Array.from(activePtrs.values());
+            const curDist = Math.max(10, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+            const curMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+            state.view.panX += curMid.x - pinchMid.x;
+            state.view.panY += curMid.y - pinchMid.y;
+            pinchMid = curMid;
+            applyZoomAt(pinchStartZoom * (curDist / pinchStartDist), curMid.x, curMid.y);
+            return;
+          }
+
           if (state.draggingJoint) {
             e.preventDefault();
             const norm = screenToNorm(pt.x, pt.y);
@@ -2097,22 +2188,22 @@
             renderStep2();
           } else {
             const forcePan = state.toolMode === 'pan' || state.spaceDown;
-            const hov = forcePan ? null : findHit(pt.x, pt.y);
+            const hov = forcePan ? null : findHit(pt.x, pt.y, pt.type === 'touch');
             if (hov !== state.hoverJoint) { state.hoverJoint = hov; renderStep2(); }
             s2Canvas.style.cursor = forcePan ? 'grab' : (hov ? 'move' : 'crosshair');
           }
         });
 
         const endPtr = (e) => {
+          activePtrs.delete(e.pointerId);
+          try { s2Canvas.releasePointerCapture(e.pointerId); } catch (_) {}
           if (state.draggingJoint) {
-            try { s2Canvas.releasePointerCapture(e.pointerId); } catch (_) {}
             state.draggingJoint = null;
             document.getElementById('s2-loupe-box').style.display = 'none';
             rebuildAll3DFrom2D(state.session);
             renderStep2();
           }
           if (state.panning) {
-            try { s2Canvas.releasePointerCapture(e.pointerId); } catch (_) {}
             state.panning = false;
             s2Canvas.style.cursor = state.toolMode === 'pan' ? 'grab' : 'crosshair';
           }
@@ -3062,23 +3153,41 @@
           s1Video.currentTime = state.trimStart; s1Video.play();
           document.getElementById('s1-play-pause').textContent = '⏸ 暫停';
         });
-        s1Scrubber.addEventListener('input', () => { s1Video.currentTime = parseFloat(s1Scrubber.value); });
-        s1TrimStart.addEventListener('input', () => {
-          state.trimStart = Math.min(parseFloat(s1TrimStart.value), state.trimEnd - 0.25);
-          s1TrimStart.value = state.trimStart; s1Video.currentTime = state.trimStart; updateTrimLabels();
-        });
-        s1TrimEnd.addEventListener('input', () => {
-          state.trimEnd = Math.max(parseFloat(s1TrimEnd.value), state.trimStart + 0.25);
-          s1TrimEnd.value = state.trimEnd; s1Video.currentTime = state.trimEnd; updateTrimLabels();
-        });
-        document.getElementById('btn-set-start').addEventListener('click', () => {
-          state.trimStart = Math.min(s1Video.currentTime, state.trimEnd - 0.25);
-          s1TrimStart.value = state.trimStart; updateTrimLabels();
-        });
-        document.getElementById('btn-set-end').addEventListener('click', () => {
-          state.trimEnd = Math.max(s1Video.currentTime, state.trimStart + 0.25);
-          s1TrimEnd.value = state.trimEnd; updateTrimLabels();
-        });
+        const seekStep1 = (t) => {
+          s1Video.pause();
+          document.getElementById('s1-play-pause').textContent = '▶ 播放';
+          const dur = isFinite(s1Video.duration) && s1Video.duration > 0 ? s1Video.duration : state.trimEnd;
+          s1Video.currentTime = clamp(t, 0, dur);
+          renderStep1Preview();
+        };
+        s1Scrubber.addEventListener('input', () => seekStep1(parseFloat(s1Scrubber.value)));
+        s1Scrubber.addEventListener('change', () => seekStep1(parseFloat(s1Scrubber.value)));
+
+        const setStartVal = (val) => {
+          state.trimStart = clamp(val, 0, state.trimEnd - 0.25);
+          s1TrimStart.value = state.trimStart;
+          seekStep1(state.trimStart);
+          updateTrimLabels();
+        };
+        const setEndVal = (val) => {
+          const dur = isFinite(s1Video.duration) && s1Video.duration > 0 ? s1Video.duration : 10;
+          state.trimEnd = clamp(val, state.trimStart + 0.25, dur);
+          s1TrimEnd.value = state.trimEnd;
+          seekStep1(state.trimEnd);
+          updateTrimLabels();
+        };
+
+        s1TrimStart.addEventListener('input', () => setStartVal(parseFloat(s1TrimStart.value)));
+        s1TrimStart.addEventListener('change', () => setStartVal(parseFloat(s1TrimStart.value)));
+        s1TrimEnd.addEventListener('input', () => setEndVal(parseFloat(s1TrimEnd.value)));
+        s1TrimEnd.addEventListener('change', () => setEndVal(parseFloat(s1TrimEnd.value)));
+
+        document.getElementById('btn-set-start').addEventListener('click', () => setStartVal(s1Video.currentTime));
+        document.getElementById('btn-start-minus').addEventListener('click', () => setStartVal(state.trimStart - 0.05));
+        document.getElementById('btn-start-plus').addEventListener('click', () => setStartVal(state.trimStart + 0.05));
+        document.getElementById('btn-set-end').addEventListener('click', () => setEndVal(s1Video.currentTime));
+        document.getElementById('btn-end-minus').addEventListener('click', () => setEndVal(state.trimEnd - 0.05));
+        document.getElementById('btn-end-plus').addEventListener('click', () => setEndVal(state.trimEnd + 0.05));
         document.getElementById('btn-start-track').addEventListener('click', extractAndTrackVideo);
 
         // Step 2
@@ -3395,8 +3504,8 @@
       document.addEventListener('DOMContentLoaded', function () {
         try {
           s1Video = document.getElementById('s1-video');
-          s1PreviewCanvas = document.getElementById('s1-preview-canvas');
-          s1PreviewCtx = s1PreviewCanvas.getContext('2d');
+          s1RoiCanvas = document.getElementById('s1-roi-canvas');
+          s1RoiCtx = s1RoiCanvas.getContext('2d');
           s1Scrubber = document.getElementById('s1-scrubber');
           s1TrimStart = document.getElementById('s1-trim-start');
           s1TrimEnd = document.getElementById('s1-trim-end');
